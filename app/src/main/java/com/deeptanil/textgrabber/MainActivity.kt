@@ -1,15 +1,19 @@
 package com.deeptanil.textgrabber
 
 import android.Manifest
+import android.app.StatusBarManager
 import android.app.role.RoleManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -66,6 +70,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.deeptanil.textgrabber.capture.ScreenCaptureActivity
+import com.deeptanil.textgrabber.capture.TextGrabTileService
 import com.deeptanil.textgrabber.data.AppSettings
 import com.deeptanil.textgrabber.data.ExtractionMode
 import com.deeptanil.textgrabber.data.UserPreferencesRepository
@@ -311,37 +317,126 @@ private fun MainDashboardScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             if (!status.isDefaultAssistant) {
-                Button(
-                    onClick = {
-                        onRequestPermissionDialog(
-                            PermissionDialogRequest(
-                                icon = AppIcons.Assistant,
-                                label = "System Assistant",
-                                title = "Set as Default Digital Assistant",
-                                description = "TextLens uses Android's VoiceInteractionService instead of AccessibilityService so banking and payment apps never flag it.",
-                                confirmLabel = "Open Settings",
-                                onConfirm = { openAssistantSettings(context) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { requestAddQuickSettingsTile(context) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp),
+                        shape = sharp,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = mono.fg,
+                            contentColor = mono.bg
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp)
+                    ) {
+                        Text(
+                            text = "ADD QUICK TILE",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 0.8.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            onRequestPermissionDialog(
+                                PermissionDialogRequest(
+                                    icon = AppIcons.Assistant,
+                                    label = "System Assistant",
+                                    title = "Set as Default Digital Assistant",
+                                    description = "Or keep Gemini as your assistant and use the Quick Settings tile instead.",
+                                    confirmLabel = "Open Settings",
+                                    onConfirm = { openAssistantSettings(context) }
+                                )
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp),
+                        shape = sharp,
+                        border = BorderStroke(1.dp, mono.border),
+                        contentPadding = PaddingValues(horizontal = 10.dp)
+                    ) {
+                        Text(
+                            text = "SET ASSISTANT",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 0.8.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = mono.fg
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(Intent(context, ScreenCaptureActivity::class.java))
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp),
+                        .height(40.dp),
                     shape = sharp,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = mono.fg,
-                        contentColor = mono.bg
-                    )
+                    border = BorderStroke(1.dp, mono.border)
                 ) {
                     Text(
-                        text = "SET AS DEFAULT ASSISTANT",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            letterSpacing = 1.sp,
+                        text = "CAPTURE SCREEN NOW",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = 0.9.sp,
                             fontWeight = FontWeight.SemiBold
-                        )
+                        ),
+                        color = mono.fg
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { requestAddQuickSettingsTile(context) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                        shape = sharp,
+                        border = BorderStroke(1.dp, mono.border)
+                    ) {
+                        Text(
+                            text = "ADD QUICK TILE",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 0.8.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = mono.fg
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            context.startActivity(Intent(context, ScreenCaptureActivity::class.java))
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                        shape = sharp,
+                        border = BorderStroke(1.dp, mono.border)
+                    ) {
+                        Text(
+                            text = "CAPTURE NOW",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 0.8.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = mono.fg
+                        )
+                    }
+                }
             }
 
             // Cached Update Ready Banner
@@ -767,5 +862,30 @@ private fun openAppNotificationSettings(context: Context) {
                 context.packageName
             )
         )
+    }
+}
+
+private fun requestAddQuickSettingsTile(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val sbm = context.getSystemService(StatusBarManager::class.java)
+        sbm?.requestAddTileService(
+            ComponentName(context, TextGrabTileService::class.java),
+            "TextLens",
+            Icon.createWithResource(context, R.drawable.ic_qs_textlens),
+            context.mainExecutor
+        ) { resultCode ->
+            val msg = when (resultCode) {
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "Quick Settings tile added"
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "Quick Settings tile is already added"
+                else -> "Open Quick Settings edit mode to add TextLens"
+            }
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    } else {
+        Toast.makeText(
+            context,
+            "Swipe down Quick Settings -> Edit -> drag TextLens tile",
+            Toast.LENGTH_LONG
+        ).show()
     }
 }

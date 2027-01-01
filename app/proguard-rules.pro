@@ -3,6 +3,8 @@
 -keep class com.deeptanil.textgrabber.assistant.AssistantSessionService { *; }
 -keep class com.deeptanil.textgrabber.assistant.AssistantSession { *; }
 -keep class com.deeptanil.textgrabber.assistant.AssistantRecognitionService { *; }
+-keep class com.deeptanil.textgrabber.capture.TextGrabTileService { *; }
+-keep class com.deeptanil.textgrabber.capture.ScreenCaptureService { *; }
 
 # WorkManager Worker
 -keep class com.deeptanil.textgrabber.updater.UpdateCheckWorker { *; }
