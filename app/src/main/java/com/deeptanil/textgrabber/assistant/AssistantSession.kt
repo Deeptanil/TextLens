@@ -1,0 +1,375 @@
+package com.deeptanil.textgrabber.assistant
+
+import android.app.SearchManager
+import android.app.assist.AssistContent
+import android.app.assist.AssistStructure
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.service.voice.VoiceInteractionSession
+import android.view.View
+import androidx.annotation.RequiresApi
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.deeptanil.textgrabber.data.AppSettings
+import com.deeptanil.textgrabber.data.ExtractionMode
+import com.deeptanil.textgrabber.data.UserPreferencesRepository
+import com.deeptanil.textgrabber.ui.AssistantOverlayScreen
+import com.deeptanil.textgrabber.ui.theme.TextGrabberTheme
+import com.deeptanil.textgrabber.updater.UpdateScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class OverlayUiState(
+    val screenshot: Bitmap? = null,
+    val isSecureScreen: Boolean = false,
+    val isScanning: Boolean = true,
+    val blocks: List<ExtractedTextBlock> = emptyList(),
+    val selectTextMode: Boolean = true,
+    val selectedIds: Set<Int> = emptySet(),
+    val copiedBannerVisible: Boolean = false
+)
+
+class AssistantSession(context: Context) :
+    VoiceInteractionSession(context),
+    LifecycleOwner,
+    ViewModelStoreOwner,
+    SavedStateRegistryOwner {
+
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+
+    private val store = ViewModelStore()
+    override val viewModelStore: ViewModelStore get() = store
+
+    private val savedStateController = SavedStateRegistryController.create(this)
+    override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
+
+    private val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val prefsRepo = UserPreferencesRepository(context.applicationContext)
+
+    private val uiState = MutableStateFlow(OverlayUiState())
+    private var currentSettings = AppSettings()
+    private var assistBlocks: List<ExtractedTextBlock> = emptyList()
+    private var ocrBlocks: List<ExtractedTextBlock> = emptyList()
+    private var extractionJob: Job? = null
+    private var autoDismissJob: Job? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        savedStateController.performAttach()
+        savedStateController.performRestore(null)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+    }
+
+    override fun onCreateContentView(): View {
+        val composeView = ComposeView(context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnLifecycleDestroyed(this@AssistantSession))
+            attachTreeOwners(this)
+            setContent {
+                val state by uiState.collectAsState()
+                TextGrabberTheme {
+                    AssistantOverlayScreen(
+                        state = state,
+                        onToggleSelectMode = {
+                            uiState.update { it.copy(selectTextMode = !it.selectTextMode) }
+                        },
+                        onToggleBlock = { blockId ->
+                            uiState.update { current ->
+                                val updated = if (blockId in current.selectedIds) {
+                                    current.selectedIds - blockId
+                                } else {
+                                    current.selectedIds + blockId
+                                }
+                                current.copy(selectedIds = updated)
+                            }
+                        },
+                        onSelectBlocks = { ids ->
+                            if (ids.isNotEmpty()) {
+                                uiState.update { current ->
+                                    current.copy(selectedIds = current.selectedIds + ids)
+                                }
+                            }
+                        },
+                        onClearSelection = {
+                            uiState.update { it.copy(selectedIds = emptySet()) }
+                        },
+                        onCopySelected = { copySelectedText() },
+                        onCopyAll = { copyAllText() },
+                        onSearch = { searchSelectedOrAll() },
+                        onAskGemini = { askGemini() },
+                        onDismiss = { finish() }
+                    )
+                }
+            }
+        }
+        window?.window?.decorView?.let { attachTreeOwners(it) }
+        return composeView
+    }
+
+    private fun attachTreeOwners(view: View) {
+        view.setViewTreeLifecycleOwner(this)
+        view.setViewTreeViewModelStoreOwner(this)
+        view.setViewTreeSavedStateRegistryOwner(this)
+    }
+
+    override fun onShow(args: Bundle?, showFlags: Int) {
+        super.onShow(args, showFlags)
+        window?.window?.decorView?.let { attachTreeOwners(it) }
+
+        assistBlocks = emptyList()
+        ocrBlocks = emptyList()
+        extractionJob?.cancel()
+        autoDismissJob?.cancel()
+
+        sessionScope.launch {
+            currentSettings = prefsRepo.getSettings()
+            uiState.value = OverlayUiState(
+                selectTextMode = currentSettings.autoStartSelectText,
+                isScanning = true
+            )
+            UpdateScheduler.triggerIfDue(context.applicationContext)
+        }
+
+        if (lifecycleRegistry.currentState != Lifecycle.State.RESUMED) {
+            if (!lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            }
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    override fun onHandleAssist(state: AssistState) {
+        val structure = state.assistStructure
+        processAssistStructure(structure)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onHandleAssist(
+        data: Bundle?,
+        structure: AssistStructure?,
+        content: AssistContent?
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            processAssistStructure(structure)
+        }
+    }
+
+    private fun processAssistStructure(structure: AssistStructure?) {
+        sessionScope.launch {
+            val extracted = withContext(Dispatchers.Default) {
+                TextExtractor.extractFromAssistStructure(structure)
+            }
+            assistBlocks = extracted
+            recomputeMergedBlocks(stillScanning = uiState.value.isScanning && uiState.value.screenshot == null)
+        }
+    }
+
+    override fun onHandleScreenshot(screenshot: Bitmap?) {
+        if (screenshot == null) {
+            uiState.update {
+                it.copy(
+                    screenshot = null,
+                    isSecureScreen = true,
+                    isScanning = false
+                )
+            }
+            recomputeMergedBlocks(stillScanning = false)
+            return
+        }
+
+        uiState.update {
+            it.copy(
+                screenshot = screenshot,
+                isSecureScreen = false,
+                isScanning = true
+            )
+        }
+
+        extractionJob?.cancel()
+        extractionJob = sessionScope.launch {
+            val extracted = runCatching {
+                withContext(Dispatchers.Default) {
+                    TextExtractor.extractFromBitmap(screenshot)
+                }
+            }.getOrDefault(emptyList())
+            ocrBlocks = extracted
+            recomputeMergedBlocks(stillScanning = false)
+        }
+    }
+
+    private fun recomputeMergedBlocks(stillScanning: Boolean) {
+        val merged = TextExtractor.mergeBlocks(
+            ocrBlocks = ocrBlocks,
+            assistBlocks = assistBlocks,
+            mode = currentSettings.extractionMode
+        )
+        uiState.update {
+            it.copy(
+                blocks = merged,
+                isScanning = stillScanning
+            )
+        }
+    }
+
+    private fun getSelectedText(): String {
+        val state = uiState.value
+        return state.blocks
+            .filter { it.id in state.selectedIds }
+            .joinToString(separator = "\n") { it.text }
+            .trim()
+    }
+
+    private fun getAllText(): String {
+        return uiState.value.blocks
+            .joinToString(separator = "\n") { it.text }
+            .trim()
+    }
+
+    private fun copySelectedText() {
+        val text = getSelectedText()
+        if (text.isNotEmpty()) {
+            copyToClipboard(text)
+        }
+    }
+
+    private fun copyAllText() {
+        val text = getAllText()
+        if (text.isNotEmpty()) {
+            copyToClipboard(text)
+        }
+    }
+
+    private fun copyToClipboard(text: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Extracted text", text))
+        uiState.update { it.copy(copiedBannerVisible = true) }
+
+        autoDismissJob?.cancel()
+        autoDismissJob = sessionScope.launch {
+            delay(550)
+            if (currentSettings.autoDismissAfterCopy) {
+                finish()
+            } else {
+                delay(900)
+                uiState.update { it.copy(copiedBannerVisible = false) }
+            }
+        }
+    }
+
+    private fun searchSelectedOrAll() {
+        val query = getSelectedText().ifEmpty { getAllText() }
+        if (query.isEmpty()) return
+
+        val webSearchIntent = Intent(Intent.ACTION_WEB_SEARCH).apply {
+            putExtra(SearchManager.QUERY, query)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val launched = runCatching {
+            context.startActivity(webSearchIntent)
+            true
+        }.getOrDefault(false)
+
+        if (!launched) {
+            val browserIntent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://www.google.com/search?q=${Uri.encode(query)}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(browserIntent) }
+        }
+        finish()
+    }
+
+    private fun askGemini() {
+        val geminiPackage = "com.google.android.apps.bard"
+        val selected = getSelectedText()
+
+        val launched = if (selected.isNotEmpty()) {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, selected)
+                setPackage(geminiPackage)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching {
+                context.startActivity(sendIntent)
+                true
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+
+        if (!launched) {
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(geminiPackage)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val openedApp = launchIntent?.let {
+                runCatching {
+                    context.startActivity(it)
+                    true
+                }.getOrDefault(false)
+            } ?: false
+
+            if (!openedApp) {
+                val webIntent = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://gemini.google.com/")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(webIntent) }
+            }
+        }
+        finish()
+    }
+
+    override fun onHide() {
+        super.onHide()
+        extractionJob?.cancel()
+        autoDismissJob?.cancel()
+        assistBlocks = emptyList()
+        ocrBlocks = emptyList()
+        uiState.value = OverlayUiState()
+
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        }
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        }
+        sessionScope.cancel()
+        store.clear()
+    }
+}
