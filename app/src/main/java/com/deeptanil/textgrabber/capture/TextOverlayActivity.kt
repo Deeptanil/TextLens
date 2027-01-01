@@ -7,10 +7,14 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
@@ -35,22 +39,29 @@ class TextOverlayActivity : ComponentActivity() {
 
     private val uiState = MutableStateFlow(OverlayUiState())
     private var currentSettings = AppSettings()
+    private var sourceMediaUri: Uri? = null
     private var extractionJob: Job? = null
     private var autoDismissJob: Job? = null
+
+    private val deleteLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) {
+        finish()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val bitmap = CaptureHolder.bitmap
-        if (bitmap == null) {
-            finish()
-            return
-        }
-
         val prefsRepo = UserPreferencesRepository(applicationContext)
         lifecycleScope.launch {
             currentSettings = prefsRepo.getSettings()
+            val (bitmap, mediaUri) = resolveBitmapAndUri(intent)
+            if (bitmap == null) {
+                finish()
+                return@launch
+            }
+            sourceMediaUri = mediaUri
             uiState.value = OverlayUiState(
                 screenshot = bitmap,
                 isSecureScreen = false,
@@ -95,10 +106,28 @@ class TextOverlayActivity : ComponentActivity() {
                     onCopyAll = { copyAllText() },
                     onSearch = { searchSelectedOrAll() },
                     onAskGemini = { askGemini() },
-                    onDismiss = { finish() }
+                    onDismiss = { finishAndMaybeDelete() }
                 )
             }
         }
+    }
+
+    private suspend fun resolveBitmapAndUri(intent: Intent?): Pair<Bitmap?, Uri?> {
+        if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
+            val sharedUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+            if (sharedUri != null) {
+                val bmp = withContext(Dispatchers.IO) {
+                    ScreenshotGrabber.loadFromUri(this@TextOverlayActivity, sharedUri)
+                }
+                return bmp to sharedUri
+            }
+        }
+        return CaptureHolder.bitmap to CaptureHolder.sourceMediaUri
     }
 
     private fun toggleGranularity() {
@@ -159,7 +188,7 @@ class TextOverlayActivity : ComponentActivity() {
         autoDismissJob = lifecycleScope.launch {
             delay(500)
             if (currentSettings.autoDismissAfterCopy) {
-                finish()
+                finishAndMaybeDelete()
             } else {
                 delay(900)
                 uiState.update { it.copy(copiedBannerVisible = false) }
@@ -209,6 +238,29 @@ class TextOverlayActivity : ComponentActivity() {
         lifecycleScope.launch {
             GeminiShareHelper.askGemini(this@TextOverlayActivity, screenshot, selected)
             finish()
+        }
+    }
+
+    private fun finishAndMaybeDelete() {
+        val uri = sourceMediaUri
+        if (uri == null || !currentSettings.deleteScreenshotAfterGrab) {
+            finish()
+            return
+        }
+        sourceMediaUri = null
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val started = runCatching {
+                val pi = MediaStore.createDeleteRequest(contentResolver, listOf(uri))
+                deleteLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+                true
+            }.getOrDefault(false)
+            if (!started) finish()
+        } else {
+            lifecycleScope.launch(Dispatchers.IO) {
+                runCatching { contentResolver.delete(uri, null, null) }
+                withContext(Dispatchers.Main) { finish() }
+            }
         }
     }
 

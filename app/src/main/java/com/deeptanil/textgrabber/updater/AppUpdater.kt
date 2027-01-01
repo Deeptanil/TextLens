@@ -23,6 +23,13 @@ sealed class UpdateResult {
     data class Error(val message: String) : UpdateResult()
 }
 
+sealed class UpdateCheckOutcome {
+    data object UpToDate : UpdateCheckOutcome()
+    data class Available(val version: String, val downloadUrl: String) : UpdateCheckOutcome()
+    data class ReadyToInstall(val version: String, val apkFile: File) : UpdateCheckOutcome()
+    data class Error(val message: String) : UpdateCheckOutcome()
+}
+
 private data class ReleaseAsset(
     val version: SemVer,
     val tagName: String,
@@ -48,10 +55,15 @@ object AppUpdater {
         prefs: UserPreferencesRepository
     ) = withContext(Dispatchers.IO) {
         val settings = prefs.getSettings()
-        val cachedVerStr = settings.cachedApkVersion ?: return@withContext
         val currentVer = SemVer.parseOrNull(BuildConfig.VERSION_NAME) ?: return@withContext
-        val cachedVer = SemVer.parseOrNull(cachedVerStr)
 
+        val availVer = settings.availableUpdateVersion?.let { SemVer.parseOrNull(it) }
+        if (settings.availableUpdateVersion != null && (availVer == null || availVer <= currentVer)) {
+            prefs.setAvailableUpdate(null, null)
+        }
+
+        val cachedVerStr = settings.cachedApkVersion ?: return@withContext
+        val cachedVer = SemVer.parseOrNull(cachedVerStr)
         if (cachedVer == null || cachedVer <= currentVer) {
             clearCachedApks(context)
             prefs.setCachedApk(null, null)
@@ -65,69 +77,98 @@ object AppUpdater {
         }
     }
 
-    suspend fun checkAndDownloadUpdate(
+    suspend fun checkForUpdateOnly(
         context: Context,
         prefs: UserPreferencesRepository
-    ): UpdateResult = withContext(Dispatchers.IO) {
+    ): UpdateCheckOutcome = withContext(Dispatchers.IO) {
         cleanupObsoleteCache(context, prefs)
 
         val settings = prefs.getSettings()
         val currentVersion = SemVer.parseOrNull(BuildConfig.VERSION_NAME)
-            ?: return@withContext UpdateResult.Error("Invalid local version")
+            ?: return@withContext UpdateCheckOutcome.Error("Invalid local version")
 
         val latest = runCatching {
             fetchLatestRelease(settings.includePrereleases)
         }.getOrElse { err ->
-            return@withContext UpdateResult.Error(err.message ?: "Failed to check GitHub releases")
+            return@withContext UpdateCheckOutcome.Error(err.message ?: "Failed to check GitHub releases")
         }
 
         prefs.setLastUpdateCheckMs(System.currentTimeMillis())
 
         if (latest == null || latest.version <= currentVersion) {
-            return@withContext UpdateResult.UpToDate
+            prefs.setAvailableUpdate(null, null)
+            return@withContext UpdateCheckOutcome.UpToDate
         }
 
         val remoteVerStr = latest.version.toString()
         val existingCached = getCachedApkFile(context, settings.cachedApkFileName)
         if (settings.cachedApkVersion == remoteVerStr && existingCached != null) {
-            if (settings.updateNotificationsEnabled && settings.lastNotifiedVersion != remoteVerStr) {
-                UpdateNotifier.showReadyToInstall(context, remoteVerStr)
-                prefs.setLastNotifiedVersion(remoteVerStr)
-            }
-            return@withContext UpdateResult.ReadyToInstall(remoteVerStr, existingCached)
+            prefs.setAvailableUpdate(null, null)
+            return@withContext UpdateCheckOutcome.ReadyToInstall(remoteVerStr, existingCached)
         }
 
+        prefs.setAvailableUpdate(remoteVerStr, latest.downloadUrl)
+        UpdateCheckOutcome.Available(remoteVerStr, latest.downloadUrl)
+    }
+
+    suspend fun downloadUpdate(
+        context: Context,
+        prefs: UserPreferencesRepository,
+        version: String,
+        downloadUrl: String
+    ): UpdateResult = withContext(Dispatchers.IO) {
+        val settings = prefs.getSettings()
         if (settings.updateNotificationsEnabled) {
-            UpdateNotifier.showDownloading(context, remoteVerStr)
+            UpdateNotifier.showDownloading(context, version)
         }
 
         val dir = getUpdatesDir(context)
         clearCachedApks(context)
 
-        val finalName = "TextLens-v$remoteVerStr.apk"
+        val finalName = "TextLens-v$version.apk"
         val tempFile = File(dir, "$finalName.tmp")
         val finalFile = File(dir, finalName)
 
         return@withContext try {
-            downloadFile(latest.downloadUrl, tempFile)
+            downloadFile(downloadUrl, tempFile)
             if (finalFile.exists()) finalFile.delete()
             if (!tempFile.renameTo(finalFile)) {
                 tempFile.copyTo(finalFile, overwrite = true)
                 tempFile.delete()
             }
 
-            prefs.setCachedApk(remoteVerStr, finalName)
+            prefs.setCachedApk(version, finalName)
+            prefs.setAvailableUpdate(null, null)
             if (settings.updateNotificationsEnabled) {
-                UpdateNotifier.showReadyToInstall(context, remoteVerStr)
-                prefs.setLastNotifiedVersion(remoteVerStr)
+                UpdateNotifier.showReadyToInstall(context, version)
+                prefs.setLastNotifiedVersion(version)
             } else {
                 UpdateNotifier.cancelDownloading(context)
             }
-            UpdateResult.ReadyToInstall(remoteVerStr, finalFile)
+            UpdateResult.ReadyToInstall(version, finalFile)
         } catch (e: Exception) {
             runCatching { tempFile.delete() }
             UpdateNotifier.cancelDownloading(context)
             UpdateResult.Error(e.message ?: "APK download failed")
+        }
+    }
+
+    suspend fun checkAndDownloadUpdate(
+        context: Context,
+        prefs: UserPreferencesRepository
+    ): UpdateResult = withContext(Dispatchers.IO) {
+        when (val check = checkForUpdateOnly(context, prefs)) {
+            is UpdateCheckOutcome.UpToDate -> UpdateResult.UpToDate
+            is UpdateCheckOutcome.ReadyToInstall -> {
+                val settings = prefs.getSettings()
+                if (settings.updateNotificationsEnabled && settings.lastNotifiedVersion != check.version) {
+                    UpdateNotifier.showReadyToInstall(context, check.version)
+                    prefs.setLastNotifiedVersion(check.version)
+                }
+                UpdateResult.ReadyToInstall(check.version, check.apkFile)
+            }
+            is UpdateCheckOutcome.Available -> downloadUpdate(context, prefs, check.version, check.downloadUrl)
+            is UpdateCheckOutcome.Error -> UpdateResult.Error(check.message)
         }
     }
 

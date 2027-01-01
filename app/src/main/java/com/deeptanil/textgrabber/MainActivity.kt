@@ -71,9 +71,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.deeptanil.textgrabber.capture.ScreenCaptureActivity
+import com.deeptanil.textgrabber.capture.ScreenshotGrabber
 import com.deeptanil.textgrabber.capture.TextGrabTileService
 import com.deeptanil.textgrabber.data.AppSettings
 import com.deeptanil.textgrabber.data.ExtractionMode
+import com.deeptanil.textgrabber.data.TileCaptureMode
 import com.deeptanil.textgrabber.data.UserPreferencesRepository
 import com.deeptanil.textgrabber.ui.MonochromePermissionDialog
 import com.deeptanil.textgrabber.ui.PermissionDialogRequest
@@ -84,6 +86,7 @@ import com.deeptanil.textgrabber.ui.theme.LocalMonoPalette
 import com.deeptanil.textgrabber.ui.theme.TextGrabberTheme
 import com.deeptanil.textgrabber.updater.AppUpdater
 import com.deeptanil.textgrabber.updater.SemVer
+import com.deeptanil.textgrabber.updater.UpdateCheckOutcome
 import com.deeptanil.textgrabber.updater.UpdateNotifier
 import com.deeptanil.textgrabber.updater.UpdateResult
 import com.deeptanil.textgrabber.updater.UpdateScheduler
@@ -153,6 +156,14 @@ private fun TextLensRoot(prefsRepo: UserPreferencesRepository) {
         scope.launch { prefsRepo.setUpdateNotificationsEnabled(granted) }
     }
 
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            scope.launch { prefsRepo.setTileMode(TileCaptureMode.SCREENSHOT) }
+        }
+    }
+
     LaunchedEffect(Unit) {
         UpdateScheduler.triggerIfDue(context.applicationContext)
     }
@@ -189,6 +200,9 @@ private fun TextLensRoot(prefsRepo: UserPreferencesRepository) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
+            },
+            onRequestMediaPermission = {
+                mediaPermissionLauncher.launch(ScreenshotGrabber.requiredPermission())
             }
         )
     }
@@ -208,7 +222,8 @@ private fun MainDashboardScreen(
     prefsRepo: UserPreferencesRepository,
     onOpenSetup: () -> Unit,
     onRequestPermissionDialog: (PermissionDialogRequest) -> Unit,
-    onRequestNotificationPermission: () -> Unit
+    onRequestNotificationPermission: () -> Unit,
+    onRequestMediaPermission: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -216,6 +231,7 @@ private fun MainDashboardScreen(
     val sharp = RoundedCornerShape(4.dp)
 
     var isCheckingUpdate by remember { mutableStateOf(false) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
     var updateStatusText by remember { mutableStateOf<String?>(null) }
 
     val cachedApkFile = remember(settings.cachedApkFileName, settings.cachedApkVersion) {
@@ -223,6 +239,19 @@ private fun MainDashboardScreen(
         val currentVer = SemVer.parseOrNull(BuildConfig.VERSION_NAME)
         if (cachedVer != null && currentVer != null && cachedVer > currentVer) {
             AppUpdater.getCachedApkFile(context, settings.cachedApkFileName)
+        } else {
+            null
+        }
+    }
+
+    val availableUpdate = remember(settings.availableUpdateVersion, settings.availableUpdateUrl, cachedApkFile) {
+        if (cachedApkFile != null) return@remember null
+        val availStr = settings.availableUpdateVersion ?: return@remember null
+        val availUrl = settings.availableUpdateUrl ?: return@remember null
+        val availVer = SemVer.parseOrNull(availStr)
+        val currentVer = SemVer.parseOrNull(BuildConfig.VERSION_NAME)
+        if (availVer != null && currentVer != null && availVer > currentVer) {
+            availStr to availUrl
         } else {
             null
         }
@@ -439,7 +468,7 @@ private fun MainDashboardScreen(
                 }
             }
 
-            // Cached Update Ready Banner
+            // Update Banner: INSTALL (cached) -> DOWNLOADING -> DOWNLOAD (available)
             if (cachedApkFile != null && settings.cachedApkVersion != null) {
                 Surface(
                     modifier = Modifier
@@ -508,6 +537,78 @@ private fun MainDashboardScreen(
                         }
                     }
                 }
+            } else if (availableUpdate != null) {
+                val (availVer, availUrl) = availableUpdate
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp),
+                    shape = sharp,
+                    color = mono.surface,
+                    border = BorderStroke(1.dp, mono.fg)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isDownloadingUpdate) "DOWNLOADING v$availVer..." else "UPDATE v$availVer AVAILABLE",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    letterSpacing = 0.8.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = mono.fg
+                            )
+                            Text(
+                                text = if (isDownloadingUpdate) "Saving signed APK to cache" else "New GitHub release detected",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = mono.muted
+                            )
+                        }
+                        Button(
+                            enabled = !isDownloadingUpdate,
+                            onClick = {
+                                isDownloadingUpdate = true
+                                scope.launch {
+                                    val res = AppUpdater.downloadUpdate(context, prefsRepo, availVer, availUrl)
+                                    updateStatusText = when (res) {
+                                        is UpdateResult.ReadyToInstall -> "v${res.version} cached and ready to install"
+                                        is UpdateResult.Error -> "Download failed: ${res.message}"
+                                        is UpdateResult.UpToDate -> null
+                                    }
+                                    isDownloadingUpdate = false
+                                }
+                            },
+                            shape = sharp,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = mono.fg,
+                                contentColor = mono.bg
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            if (isDownloadingUpdate) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 1.8.dp,
+                                    color = mono.bg
+                                )
+                            } else {
+                                Text(
+                                    text = "DOWNLOAD",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        letterSpacing = 0.8.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             HorizontalDivider(color = mono.border)
@@ -572,6 +673,72 @@ private fun MainDashboardScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "QUICK TILE MODE",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 1.2.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = mono.muted
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    TileCaptureMode.CAPTURE to "CAPTURE",
+                    TileCaptureMode.SCREENSHOT to "SCREENSHOT"
+                ).forEach { (mode, label) ->
+                    val selected = settings.tileMode == mode
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .background(if (selected) mono.fg else mono.bg, sharp)
+                            .border(1.dp, if (selected) mono.fg else mono.border, sharp)
+                            .clickable {
+                                if (mode == TileCaptureMode.SCREENSHOT && !ScreenshotGrabber.hasMediaPermission(context)) {
+                                    onRequestPermissionDialog(
+                                        PermissionDialogRequest(
+                                            icon = AppIcons.SelectAll,
+                                            label = "Media Access",
+                                            title = "Read Latest Screenshot",
+                                            description = "Skips the screen-capture prompt by reading your latest screenshot (or Share -> TextLens directly from any screenshot).",
+                                            confirmLabel = "Allow",
+                                            onConfirm = onRequestMediaPermission
+                                        )
+                                    )
+                                } else {
+                                    scope.launch { prefsRepo.setTileMode(mode) }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 0.9.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = if (selected) mono.bg else mono.fg
+                        )
+                    }
+                }
+            }
+
+            if (settings.tileMode == TileCaptureMode.SCREENSHOT) {
+                MonoSwitchRow(
+                    title = "Delete screenshot after grab",
+                    subtitle = "Auto-remove the temporary screenshot when done",
+                    checked = settings.deleteScreenshotAfterGrab,
+                    onCheckedChange = { scope.launch { prefsRepo.setDeleteScreenshotAfterGrab(it) } }
+                )
+            }
+
             Spacer(modifier = Modifier.height(18.dp))
             HorizontalDivider(color = mono.border)
 
@@ -616,16 +783,16 @@ private fun MainDashboardScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             OutlinedButton(
-                enabled = !isCheckingUpdate,
+                enabled = !isCheckingUpdate && !isDownloadingUpdate,
                 onClick = {
                     isCheckingUpdate = true
                     updateStatusText = "Checking GitHub releases..."
                     scope.launch {
-                        val result = AppUpdater.checkAndDownloadUpdate(context, prefsRepo)
-                        updateStatusText = when (result) {
-                            is UpdateResult.UpToDate -> "Up to date (v${BuildConfig.VERSION_NAME})"
-                            is UpdateResult.ReadyToInstall -> "v${result.version} cached and ready to install"
-                            is UpdateResult.Error -> "Check failed: ${result.message}"
+                        updateStatusText = when (val outcome = AppUpdater.checkForUpdateOnly(context, prefsRepo)) {
+                            is UpdateCheckOutcome.UpToDate -> "Up to date (v${BuildConfig.VERSION_NAME})"
+                            is UpdateCheckOutcome.Available -> "v${outcome.version} available — tap Download above"
+                            is UpdateCheckOutcome.ReadyToInstall -> "v${outcome.version} cached — tap Install above"
+                            is UpdateCheckOutcome.Error -> "Check failed: ${outcome.message}"
                         }
                         isCheckingUpdate = false
                     }
