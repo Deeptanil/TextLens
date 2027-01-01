@@ -51,7 +51,7 @@ object UpdateNotifier {
         ensureChannel(context)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_qs_textlens)
             .setContentTitle("Downloading TextLens v$version")
             .setContentText("Update will be cached and ready to install")
             .setProgress(0, 0, true)
@@ -85,7 +85,7 @@ object UpdateNotifier {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_qs_textlens)
             .setContentTitle("TextLens v$version ready to install")
             .setContentText("Tap to install the cached update")
             .setContentIntent(pendingIntent)
