@@ -35,15 +35,15 @@ android {
         applicationId = "com.deeptanil.textgrabber"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10100
-        versionName = "1.1.0"
+        versionCode = 10101
+        versionName = "1.1.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
 
         buildConfigField("String", "GITHUB_OWNER", "\"Deeptanil\"")
-        buildConfigField("String", "GITHUB_REPO", "\"TextGrabber\"")
+        buildConfigField("String", "GITHUB_REPO", "\"TextLens\"")
     }
 
     signingConfigs {

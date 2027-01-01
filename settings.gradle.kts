@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "TextGrabber"
+rootProject.name = "TextLens"
 include(":app")

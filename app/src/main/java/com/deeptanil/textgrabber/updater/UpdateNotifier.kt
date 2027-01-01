@@ -29,7 +29,7 @@ object UpdateNotifier {
                 "App Updates",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Notifications for TextGrabber updates and ready-to-install APKs"
+                description = "Notifications for TextLens updates and ready-to-install APKs"
             }
             manager.createNotificationChannel(channel)
         }
@@ -52,7 +52,7 @@ object UpdateNotifier {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Downloading TextGrabber v$version")
+            .setContentTitle("Downloading TextLens v$version")
             .setContentText("Update will be cached and ready to install")
             .setProgress(0, 0, true)
             .setOngoing(true)
@@ -86,7 +86,7 @@ object UpdateNotifier {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("TextGrabber v$version ready to install")
+            .setContentTitle("TextLens v$version ready to install")
             .setContentText("Tap to install the cached update")
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)

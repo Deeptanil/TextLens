@@ -104,7 +104,7 @@ object AppUpdater {
         val dir = getUpdatesDir(context)
         clearCachedApks(context)
 
-        val finalName = "TextGrabber-v$remoteVerStr.apk"
+        val finalName = "TextLens-v$remoteVerStr.apk"
         val tempFile = File(dir, "$finalName.tmp")
         val finalFile = File(dir, finalName)
 
@@ -173,7 +173,7 @@ object AppUpdater {
             connectTimeout = TIMEOUT_MS
             readTimeout = TIMEOUT_MS
             setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "TextGrabber-Android/${BuildConfig.VERSION_NAME}")
+            setRequestProperty("User-Agent", "TextLens-Android/${BuildConfig.VERSION_NAME}")
         }
         return try {
             val code = conn.responseCode
@@ -192,7 +192,7 @@ object AppUpdater {
             instanceFollowRedirects = true
             connectTimeout = TIMEOUT_MS
             readTimeout = 30_000
-            setRequestProperty("User-Agent", "TextGrabber-Android/${BuildConfig.VERSION_NAME}")
+            setRequestProperty("User-Agent", "TextLens-Android/${BuildConfig.VERSION_NAME}")
         }
         try {
             val code = conn.responseCode

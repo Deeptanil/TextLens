@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             TextGrabberTheme {
-                TextGrabberRoot(prefsRepo = prefsRepo)
+                TextLensRoot(prefsRepo = prefsRepo)
             }
         }
     }
@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun TextGrabberRoot(prefsRepo: UserPreferencesRepository) {
+private fun TextLensRoot(prefsRepo: UserPreferencesRepository) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by prefsRepo.settingsFlow.collectAsState(initial = null)
@@ -237,7 +237,7 @@ private fun MainDashboardScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "TEXTGRABBER",
+                        text = "TEXTLENS",
                         style = MaterialTheme.typography.labelSmall.copy(
                             letterSpacing = 1.6.sp,
                             fontWeight = FontWeight.Medium
@@ -301,7 +301,7 @@ private fun MainDashboardScreen(
                 text = if (status.isDefaultAssistant) {
                     "Active as Digital Assistant. Hold Power or swipe from a bottom corner to grab text."
                 } else {
-                    "Set TextGrabber as your Default Digital Assistant. Zero AccessibilityService."
+                    "Set TextLens as your Default Digital Assistant. Zero AccessibilityService."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = mono.muted
@@ -317,7 +317,7 @@ private fun MainDashboardScreen(
                                 icon = AppIcons.Assistant,
                                 label = "System Assistant",
                                 title = "Set as Default Digital Assistant",
-                                description = "TextGrabber uses Android's VoiceInteractionService instead of AccessibilityService so banking and payment apps never flag it.",
+                                description = "TextLens uses Android's VoiceInteractionService instead of AccessibilityService so banking and payment apps never flag it.",
                                 confirmLabel = "Open Settings",
                                 onConfirm = { openAssistantSettings(context) }
                             )
@@ -385,7 +385,7 @@ private fun MainDashboardScreen(
                                             icon = AppIcons.Download,
                                             label = "Install Permission",
                                             title = "Allow App Installs",
-                                            description = "Grant 'Install unknown apps' to TextGrabber so it can install the cached signed update APK.",
+                                            description = "Grant 'Install unknown apps' to TextLens so it can install the cached signed update APK.",
                                             confirmLabel = "Open Settings",
                                             onConfirm = { openInstallUnknownAppsSettings(context) }
                                         )
@@ -498,7 +498,7 @@ private fun MainDashboardScreen(
                                     icon = AppIcons.Notification,
                                     label = "Permission",
                                     title = "Allow Update Notifications",
-                                    description = "TextGrabber sends a notification when a new release downloads and replaces it when the APK is cached and ready to install.",
+                                    description = "TextLens sends a notification when a new release downloads and replaces it when the APK is cached and ready to install.",
                                     confirmLabel = "Allow",
                                     onConfirm = onRequestNotificationPermission
                                 )
@@ -581,7 +581,7 @@ private fun MainDashboardScreen(
 
             InfoRow(
                 icon = AppIcons.Battery,
-                text = "Samsung (One UI): Apps -> TextGrabber -> Battery -> Unrestricted."
+                text = "Samsung (One UI): Apps -> TextLens -> Battery -> Unrestricted."
             )
             Spacer(modifier = Modifier.height(6.dp))
             InfoRow(

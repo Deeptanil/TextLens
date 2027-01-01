@@ -63,7 +63,7 @@ fun SetupScreen(
                 .padding(horizontal = 24.dp, vertical = 20.dp)
         ) {
             Text(
-                text = "TEXTGRABBER / SETUP",
+                text = "TEXTLENS / SETUP",
                 style = MaterialTheme.typography.labelSmall.copy(
                     letterSpacing = 1.6.sp,
                     fontWeight = FontWeight.Medium
@@ -99,7 +99,7 @@ fun SetupScreen(
                 title = "Default Digital Assistant",
                 badge = if (status.isDefaultAssistant) "READY" else "REQUIRED",
                 isDone = status.isDefaultAssistant,
-                description = "Allows TextGrabber to read screen text and screenshots when you hold Power or swipe from a bottom corner.",
+                description = "Allows TextLens to read screen text and screenshots when you hold Power or swipe from a bottom corner.",
                 actionLabel = if (status.isDefaultAssistant) "CHANGE" else "SET DEFAULT",
                 onAction = onOpenAssistantSettings
             )
@@ -126,7 +126,7 @@ fun SetupScreen(
                 title = "Install App Updates",
                 badge = if (status.canInstallPackages) "READY" else "OPTIONAL",
                 isDone = status.canInstallPackages,
-                description = "Permits installing cached signed APK updates directly from TextGrabber without manual file browsing.",
+                description = "Permits installing cached signed APK updates directly from TextLens without manual file browsing.",
                 actionLabel = if (status.canInstallPackages) "ALLOWED" else "ENABLE",
                 actionEnabled = !status.canInstallPackages,
                 onAction = onOpenInstallPermission
