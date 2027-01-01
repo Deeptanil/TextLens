@@ -15,6 +15,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
 import com.deeptanil.textgrabber.assistant.DetectedEntity
+import com.deeptanil.textgrabber.assistant.GeminiShareHelper
 import com.deeptanil.textgrabber.assistant.OverlayUiState
 import com.deeptanil.textgrabber.assistant.SelectionGranularity
 import com.deeptanil.textgrabber.assistant.TextExtractor
@@ -203,26 +204,12 @@ class TextOverlayActivity : ComponentActivity() {
     }
 
     private fun askGemini() {
-        val geminiPackage = "com.google.android.apps.bard"
+        val screenshot = uiState.value.screenshot
         val selected = getSelectedText()
-        val launched = if (selected.isNotEmpty()) {
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, selected)
-                setPackage(geminiPackage)
-            }
-            runCatching { startActivity(sendIntent); true }.getOrDefault(false)
-        } else {
-            false
+        lifecycleScope.launch {
+            GeminiShareHelper.askGemini(this@TextOverlayActivity, screenshot, selected)
+            finish()
         }
-        if (!launched) {
-            val launchIntent = packageManager.getLaunchIntentForPackage(geminiPackage)
-            val openedApp = launchIntent?.let { runCatching { startActivity(it); true }.getOrDefault(false) } ?: false
-            if (!openedApp) {
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://gemini.google.com/"))) }
-            }
-        }
-        finish()
     }
 
     override fun onDestroy() {

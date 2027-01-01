@@ -359,44 +359,12 @@ class AssistantSession(context: Context) :
     }
 
     private fun askGemini() {
-        val geminiPackage = "com.google.android.apps.bard"
+        val screenshot = uiState.value.screenshot
         val selected = getSelectedText()
-
-        val launched = if (selected.isNotEmpty()) {
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, selected)
-                setPackage(geminiPackage)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            runCatching {
-                context.startActivity(sendIntent)
-                true
-            }.getOrDefault(false)
-        } else {
-            false
+        sessionScope.launch {
+            GeminiShareHelper.askGemini(context, screenshot, selected)
+            finish()
         }
-
-        if (!launched) {
-            val launchIntent = context.packageManager.getLaunchIntentForPackage(geminiPackage)?.apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            val openedApp = launchIntent?.let {
-                runCatching {
-                    context.startActivity(it)
-                    true
-                }.getOrDefault(false)
-            } ?: false
-
-            if (!openedApp) {
-                val webIntent = Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse("https://gemini.google.com/")
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { context.startActivity(webIntent) }
-            }
-        }
-        finish()
     }
 
     override fun onHide() {
