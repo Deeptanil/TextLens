@@ -12,15 +12,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,14 +36,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SelectAll
-import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -49,6 +45,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,8 +68,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.deeptanil.textgrabber.assistant.DetectedEntity
+import com.deeptanil.textgrabber.assistant.EntityDetector
 import com.deeptanil.textgrabber.assistant.ExtractedTextBlock
 import com.deeptanil.textgrabber.assistant.OverlayUiState
+import com.deeptanil.textgrabber.assistant.SelectionGranularity
+import com.deeptanil.textgrabber.ui.icons.AppIcons
 import com.deeptanil.textgrabber.ui.theme.GoogleBrandColors
 import kotlin.math.max
 import kotlin.math.min
@@ -81,10 +83,13 @@ import kotlin.math.min
 fun AssistantOverlayScreen(
     state: OverlayUiState,
     onToggleSelectMode: () -> Unit,
+    onToggleGranularity: () -> Unit,
     onToggleBlock: (Int) -> Unit,
     onSelectBlocks: (Set<Int>) -> Unit,
     onClearSelection: () -> Unit,
     onCopySelected: () -> Unit,
+    onShareSelected: () -> Unit,
+    onOpenEntity: (DetectedEntity) -> Unit,
     onCopyAll: () -> Unit,
     onSearch: () -> Unit,
     onAskGemini: () -> Unit,
@@ -97,12 +102,15 @@ fun AssistantOverlayScreen(
             .trim()
     }
 
+    val detectedEntity = remember(selectedTextPreview) {
+        EntityDetector.detect(selectedTextPreview)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.45f))
     ) {
-        // Captured screen background
         state.screenshot?.let { bitmap ->
             Image(
                 bitmap = bitmap.asImageBitmap(),
@@ -110,7 +118,6 @@ fun AssistantOverlayScreen(
                 contentScale = ContentScale.FillBounds,
                 modifier = Modifier.fillMaxSize()
             )
-            // Subtle dim scrim so detected text highlights stand out cleanly
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -120,7 +127,6 @@ fun AssistantOverlayScreen(
             )
         }
 
-        // Interactive text bounding-box layer
         TextSelectionCanvas(
             screenshot = state.screenshot,
             blocks = state.blocks,
@@ -148,7 +154,7 @@ fun AssistantOverlayScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.inverseSurface,
+                color = MaterialTheme.colorScheme.onSurface,
                 tonalElevation = 6.dp,
                 shadowElevation = 6.dp
             ) {
@@ -157,7 +163,7 @@ fun AssistantOverlayScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Check,
+                        imageVector = AppIcons.Check,
                         contentDescription = null,
                         tint = GoogleBrandColors.Green,
                         modifier = Modifier.size(18.dp)
@@ -165,7 +171,7 @@ fun AssistantOverlayScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Copied to clipboard",
-                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        color = MaterialTheme.colorScheme.surface,
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
@@ -195,7 +201,7 @@ fun AssistantOverlayScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -207,27 +213,76 @@ fun AssistantOverlayScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.width(8.dp))
+
+                        if (detectedEntity != null) {
+                            val entityIcon = when (detectedEntity) {
+                                is DetectedEntity.Url -> AppIcons.Link
+                                is DetectedEntity.Email -> AppIcons.Email
+                                is DetectedEntity.Phone -> AppIcons.Phone
+                            }
+                            OutlinedButton(
+                                onClick = { onOpenEntity(detectedEntity) },
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier.height(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = entityIcon,
+                                    contentDescription = null,
+                                    tint = GoogleBrandColors.Blue,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = detectedEntity.actionLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+
                         Button(
                             onClick = onCopySelected,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = GoogleBrandColors.Blue,
                                 contentColor = Color.White
-                            )
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            modifier = Modifier.height(36.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.ContentCopy,
+                                imageVector = AppIcons.Copy,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Copy")
                         }
-                        IconButton(onClick = onClearSelection) {
+
+                        IconButton(
+                            onClick = onShareSelected,
+                            modifier = Modifier.size(36.dp)
+                        ) {
                             Icon(
-                                imageVector = Icons.Rounded.Close,
+                                imageVector = AppIcons.Share,
+                                contentDescription = "Share",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onClearSelection,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Close,
                                 contentDescription = "Clear selection",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -276,16 +331,42 @@ fun AssistantOverlayScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
                             )
-                            IconButton(
-                                onClick = onDismiss,
-                                modifier = Modifier.size(28.dp)
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Close",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .border(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outline,
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                        .clickable(onClick = onToggleGranularity)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = if (state.granularity == SelectionGranularity.LINE) "LINE" else "WORD",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            letterSpacing = 0.8.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = onDismiss,
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Close,
+                                        contentDescription = "Close",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -304,7 +385,7 @@ fun AssistantOverlayScreen(
                                 label = { Text("Select text", fontWeight = FontWeight.Medium) },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Rounded.TextFields,
+                                        imageVector = AppIcons.TextLines,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -322,7 +403,7 @@ fun AssistantOverlayScreen(
                                 label = { Text("Copy all") },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Rounded.SelectAll,
+                                        imageVector = AppIcons.SelectAll,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -335,7 +416,7 @@ fun AssistantOverlayScreen(
                                 label = { Text("Search") },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Rounded.Search,
+                                        imageVector = AppIcons.Search,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -347,7 +428,7 @@ fun AssistantOverlayScreen(
                                 label = { Text("Ask Gemini") },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        imageVector = AppIcons.Sparkle,
                                         contentDescription = null,
                                         tint = GoogleBrandColors.Blue,
                                         modifier = Modifier.size(18.dp)

@@ -30,7 +30,6 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.deeptanil.textgrabber.data.AppSettings
-import com.deeptanil.textgrabber.data.ExtractionMode
 import com.deeptanil.textgrabber.data.UserPreferencesRepository
 import com.deeptanil.textgrabber.ui.AssistantOverlayScreen
 import com.deeptanil.textgrabber.ui.theme.TextGrabberTheme
@@ -52,6 +51,7 @@ data class OverlayUiState(
     val isScanning: Boolean = true,
     val blocks: List<ExtractedTextBlock> = emptyList(),
     val selectTextMode: Boolean = true,
+    val granularity: SelectionGranularity = SelectionGranularity.LINE,
     val selectedIds: Set<Int> = emptySet(),
     val copiedBannerVisible: Boolean = false
 )
@@ -100,6 +100,7 @@ class AssistantSession(context: Context) :
                         onToggleSelectMode = {
                             uiState.update { it.copy(selectTextMode = !it.selectTextMode) }
                         },
+                        onToggleGranularity = { toggleGranularity() },
                         onToggleBlock = { blockId ->
                             uiState.update { current ->
                                 val updated = if (blockId in current.selectedIds) {
@@ -121,6 +122,8 @@ class AssistantSession(context: Context) :
                             uiState.update { it.copy(selectedIds = emptySet()) }
                         },
                         onCopySelected = { copySelectedText() },
+                        onShareSelected = { shareSelectedText() },
+                        onOpenEntity = { entity -> openEntity(entity) },
                         onCopyAll = { copyAllText() },
                         onSearch = { searchSelectedOrAll() },
                         onAskGemini = { askGemini() },
@@ -167,10 +170,10 @@ class AssistantSession(context: Context) :
 
     @RequiresApi(Build.VERSION_CODES.Q)
     override fun onHandleAssist(state: AssistState) {
-        val structure = state.assistStructure
-        processAssistStructure(structure)
+        processAssistStructure(state.assistStructure)
     }
 
+    @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
     override fun onHandleAssist(
         data: Bundle?,
@@ -213,11 +216,30 @@ class AssistantSession(context: Context) :
             )
         }
 
+        runOcr(screenshot, uiState.value.granularity)
+    }
+
+    private fun toggleGranularity() {
+        val next = if (uiState.value.granularity == SelectionGranularity.LINE) {
+            SelectionGranularity.WORD
+        } else {
+            SelectionGranularity.LINE
+        }
+        uiState.update { it.copy(granularity = next, selectedIds = emptySet(), isScanning = true) }
+        val screenshot = uiState.value.screenshot
+        if (screenshot != null) {
+            runOcr(screenshot, next)
+        } else {
+            recomputeMergedBlocks(stillScanning = false)
+        }
+    }
+
+    private fun runOcr(screenshot: Bitmap, granularity: SelectionGranularity) {
         extractionJob?.cancel()
         extractionJob = sessionScope.launch {
             val extracted = runCatching {
                 withContext(Dispatchers.Default) {
-                    TextExtractor.extractFromBitmap(screenshot)
+                    TextExtractor.extractFromBitmap(screenshot, granularity)
                 }
             }.getOrDefault(emptyList())
             ocrBlocks = extracted
@@ -241,15 +263,18 @@ class AssistantSession(context: Context) :
 
     private fun getSelectedText(): String {
         val state = uiState.value
+        val separator = if (state.granularity == SelectionGranularity.WORD) " " else "\n"
         return state.blocks
             .filter { it.id in state.selectedIds }
-            .joinToString(separator = "\n") { it.text }
+            .joinToString(separator = separator) { it.text }
             .trim()
     }
 
     private fun getAllText(): String {
-        return uiState.value.blocks
-            .joinToString(separator = "\n") { it.text }
+        val state = uiState.value
+        val separator = if (state.granularity == SelectionGranularity.WORD) " " else "\n"
+        return state.blocks
+            .joinToString(separator = separator) { it.text }
             .trim()
     }
 
@@ -274,7 +299,7 @@ class AssistantSession(context: Context) :
 
         autoDismissJob?.cancel()
         autoDismissJob = sessionScope.launch {
-            delay(550)
+            delay(500)
             if (currentSettings.autoDismissAfterCopy) {
                 finish()
             } else {
@@ -282,6 +307,32 @@ class AssistantSession(context: Context) :
                 uiState.update { it.copy(copiedBannerVisible = false) }
             }
         }
+    }
+
+    private fun shareSelectedText() {
+        val text = getSelectedText().ifEmpty { getAllText() }
+        if (text.isEmpty()) return
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        val chooser = Intent.createChooser(shareIntent, "Share text").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(chooser) }
+        finish()
+    }
+
+    private fun openEntity(entity: DetectedEntity) {
+        val intent = when (entity) {
+            is DetectedEntity.Url -> Intent(Intent.ACTION_VIEW, Uri.parse(entity.value))
+            is DetectedEntity.Email -> Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${entity.value}"))
+            is DetectedEntity.Phone -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:${entity.value}"))
+        }.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+        finish()
     }
 
     private fun searchSelectedOrAll() {

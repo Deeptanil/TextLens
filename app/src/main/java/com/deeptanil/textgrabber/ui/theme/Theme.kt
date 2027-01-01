@@ -1,15 +1,14 @@
 package com.deeptanil.textgrabber.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 
 object GoogleBrandColors {
     val Blue = Color(0xFF4285F4)
@@ -18,28 +17,65 @@ object GoogleBrandColors {
     val Green = Color(0xFF34A853)
 }
 
+@Immutable
+data class MonoPalette(
+    val bg: Color,
+    val fg: Color,
+    val muted: Color,
+    val border: Color,
+    val surface: Color
+)
+
+private val LightMonoPalette = MonoPalette(
+    bg = Color(0xFFFFFFFF),
+    fg = Color(0xFF0A0A0A),
+    muted = Color(0xFF666666),
+    border = Color(0xFFE0E0E0),
+    surface = Color(0xFFF2F2F2)
+)
+
+private val DarkMonoPalette = MonoPalette(
+    bg = Color(0xFF0A0A0A),
+    fg = Color(0xFFF0F0F0),
+    muted = Color(0xFF999999),
+    border = Color(0xFF222222),
+    surface = Color(0xFF161616)
+)
+
+val LocalMonoPalette = staticCompositionLocalOf { LightMonoPalette }
+
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF1A73E8),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD2E3FC),
-    onPrimaryContainer = Color(0xFF041E49),
-    secondary = Color(0xFF5F6368),
-    surface = Color(0xFFF8F9FA),
-    onSurface = Color(0xFF1F1F1F),
-    surfaceVariant = Color(0xFFE8EAED),
-    onSurfaceVariant = Color(0xFF444746)
+    primary = LightMonoPalette.fg,
+    onPrimary = LightMonoPalette.bg,
+    primaryContainer = LightMonoPalette.surface,
+    onPrimaryContainer = LightMonoPalette.fg,
+    secondary = LightMonoPalette.muted,
+    onSecondary = LightMonoPalette.bg,
+    background = LightMonoPalette.bg,
+    onBackground = LightMonoPalette.fg,
+    surface = LightMonoPalette.bg,
+    onSurface = LightMonoPalette.fg,
+    surfaceVariant = LightMonoPalette.surface,
+    onSurfaceVariant = LightMonoPalette.muted,
+    outline = LightMonoPalette.border,
+    outlineVariant = LightMonoPalette.border
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF8AB4F8),
-    onPrimary = Color(0xFF062E6F),
-    primaryContainer = Color(0xFF0842A0),
-    onPrimaryContainer = Color(0xFFD2E3FC),
-    secondary = Color(0xFF9AA0A6),
-    surface = Color(0xFF1E1F20),
-    onSurface = Color(0xFFE3E3E3),
-    surfaceVariant = Color(0xFF2D2E30),
-    onSurfaceVariant = Color(0xFFC4C7C5)
+    primary = DarkMonoPalette.fg,
+    onPrimary = DarkMonoPalette.bg,
+    primaryContainer = DarkMonoPalette.surface,
+    onPrimaryContainer = DarkMonoPalette.fg,
+    secondary = DarkMonoPalette.muted,
+    onSecondary = DarkMonoPalette.bg,
+    background = DarkMonoPalette.bg,
+    onBackground = DarkMonoPalette.fg,
+    surface = DarkMonoPalette.bg,
+    onSurface = DarkMonoPalette.fg,
+    surfaceVariant = DarkMonoPalette.surface,
+    onSurfaceVariant = DarkMonoPalette.muted,
+    outline = DarkMonoPalette.border,
+    outlineVariant = DarkMonoPalette.border
 )
 
 @Composable
@@ -47,17 +83,13 @@ fun TextGrabberTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
-    val colorScheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColors
-        else -> LightColors
-    }
+    val palette = if (darkTheme) DarkMonoPalette else LightMonoPalette
+    val colorScheme = if (darkTheme) DarkColors else LightColors
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        content = content
-    )
+    CompositionLocalProvider(LocalMonoPalette provides palette) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            content = content
+        )
+    }
 }

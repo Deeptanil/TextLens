@@ -26,6 +26,7 @@ data class AppSettings(
     val extractionMode: ExtractionMode = ExtractionMode.MERGE,
     val includePrereleases: Boolean = false,
     val updateNotificationsEnabled: Boolean = true,
+    val onboardingCompleted: Boolean = false,
     val cachedApkVersion: String? = null,
     val cachedApkFileName: String? = null,
     val lastUpdateCheckMs: Long = 0L,
@@ -40,6 +41,7 @@ class UserPreferencesRepository(private val context: Context) {
         val EXTRACTION_MODE = stringPreferencesKey("extraction_mode")
         val INCLUDE_PRERELEASES = booleanPreferencesKey("include_prereleases")
         val UPDATE_NOTIFICATIONS = booleanPreferencesKey("update_notifications_enabled")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val CACHED_APK_VERSION = stringPreferencesKey("cached_apk_version")
         val CACHED_APK_FILE_NAME = stringPreferencesKey("cached_apk_file_name")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
@@ -55,6 +57,7 @@ class UserPreferencesRepository(private val context: Context) {
             extractionMode = mode,
             includePrereleases = prefs[Keys.INCLUDE_PRERELEASES] ?: false,
             updateNotificationsEnabled = prefs[Keys.UPDATE_NOTIFICATIONS] ?: true,
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             cachedApkVersion = prefs[Keys.CACHED_APK_VERSION],
             cachedApkFileName = prefs[Keys.CACHED_APK_FILE_NAME],
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
@@ -82,6 +85,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setUpdateNotificationsEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.UPDATE_NOTIFICATIONS] = enabled }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.dataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
     }
 
     suspend fun setLastUpdateCheckMs(timestampMs: Long) {
