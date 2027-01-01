@@ -1,6 +1,7 @@
 package com.deeptanil.textgrabber
 
 import android.Manifest
+import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -689,10 +690,23 @@ private fun InfoRow(icon: ImageVector, text: String) {
 }
 
 private fun readSetupStatus(context: Context): SetupStatus {
+    val roleHeld = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        runCatching {
+            val rm = context.getSystemService(RoleManager::class.java)
+            rm != null && rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT) && rm.isRoleHeld(RoleManager.ROLE_ASSISTANT)
+        }.getOrDefault(false)
+    } else {
+        false
+    }
     val assistant = runCatching {
         Settings.Secure.getString(context.contentResolver, "assistant")
     }.getOrNull() ?: ""
-    val isDefaultAssistant = assistant.contains(context.packageName)
+    val voiceInteraction = runCatching {
+        Settings.Secure.getString(context.contentResolver, "voice_interaction_service")
+    }.getOrNull() ?: ""
+    val isDefaultAssistant = roleHeld ||
+        assistant.contains(context.packageName) ||
+        voiceInteraction.contains(context.packageName)
 
     val notificationsGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         ContextCompat.checkSelfPermission(
