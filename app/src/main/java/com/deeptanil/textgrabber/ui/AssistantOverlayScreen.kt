@@ -23,6 +23,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -31,8 +32,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +43,9 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -67,9 +73,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deeptanil.textgrabber.assistant.DetectedEntity
@@ -77,6 +85,7 @@ import com.deeptanil.textgrabber.assistant.DetectedQrCode
 import com.deeptanil.textgrabber.assistant.EntityDetector
 import com.deeptanil.textgrabber.assistant.ExtractedTextBlock
 import com.deeptanil.textgrabber.assistant.OverlayUiState
+import com.deeptanil.textgrabber.assistant.ScreenTranslator
 import com.deeptanil.textgrabber.assistant.SelectionGranularity
 import com.deeptanil.textgrabber.ui.icons.AppIcons
 import com.deeptanil.textgrabber.ui.theme.GoogleBrandColors
@@ -92,14 +101,15 @@ fun AssistantOverlayScreen(
     onToggleBlock: (Int) -> Unit,
     onSelectBlocks: (Set<Int>) -> Unit,
     onClearSelection: () -> Unit,
-    onSelectAll: () -> Unit,
+    onSelectQrCode: (DetectedQrCode) -> Unit,
     onCopySelected: () -> Unit,
     onShareSelected: () -> Unit,
     onOpenEntity: (DetectedEntity) -> Unit,
-    onQrAction: (DetectedQrCode) -> Unit,
+    onQrAction: (DetectedQrCode, Boolean) -> Unit,
     onCopyAll: () -> Unit,
     onSearch: () -> Unit,
-    onTranslate: () -> Unit,
+    onToggleTranslate: () -> Unit,
+    onSelectTranslateTarget: (String) -> Unit,
     onAskGemini: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -110,10 +120,12 @@ fun AssistantOverlayScreen(
     val sheetMuted = if (isDark) Color(0xFFC4C7C5) else Color(0xFF5F6368)
     val pillBg = if (isDark) Color(0xFF28292D) else Color(0xFFF8F9FA)
     val pillBorder = if (isDark) Color(0xFF444746) else Color(0xFFDADCE0)
-    val selectedTextPreview = remember(state.blocks, state.selectedIds) {
+    val selectedTextPreview = remember(state.blocks, state.selectedIds, state.translateMode, state.translatedTexts) {
         state.blocks
             .filter { it.id in state.selectedIds }
-            .joinToString(" ") { it.text }
+            .joinToString(" ") { block ->
+                if (state.translateMode) state.translatedTexts[block.id] ?: block.text else block.text
+            }
             .trim()
     }
 
@@ -145,8 +157,11 @@ fun AssistantOverlayScreen(
         TextSelectionCanvas(
             screenshot = state.screenshot,
             blocks = state.blocks,
+            qrCodes = state.qrCodes,
+            selectedQrCode = state.selectedQrCode,
             selectedIds = state.selectedIds,
             selectTextMode = state.selectTextMode,
+            showTextBoxes = !(state.translateMode && state.translatedTexts.isNotEmpty()),
             onToggleBlock = { id ->
                 if (state.hapticFeedbackEnabled) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -159,14 +174,61 @@ fun AssistantOverlayScreen(
                 }
                 onSelectBlocks(ids)
             },
+            onSelectQrCode = { qr ->
+                if (state.hapticFeedbackEnabled) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onSelectQrCode(qr)
+            },
             onTapEmpty = {
-                if (state.selectedIds.isNotEmpty()) {
+                if (state.selectedIds.isNotEmpty() || state.selectedQrCode != null) {
                     onClearSelection()
                 } else {
                     onDismiss()
                 }
             }
         )
+
+        if (state.translateMode && state.translatedTexts.isNotEmpty()) {
+            InPlaceTranslationOverlay(
+                screenshot = state.screenshot,
+                blocks = state.blocks,
+                translatedTexts = state.translatedTexts,
+                selectedIds = state.selectedIds,
+                sheetBg = sheetBg,
+                sheetFg = sheetFg,
+                onToggleBlock = { id ->
+                    if (state.hapticFeedbackEnabled) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    onToggleBlock(id)
+                }
+            )
+        }
+
+        // Top Translate Language Pill (Google Lens / Circle-to-Search style)
+        AnimatedVisibility(
+            visible = state.translateMode,
+            enter = fadeIn() + slideInVertically { -it / 2 },
+            exit = fadeOut() + slideOutVertically { -it / 2 },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 12.dp, start = 16.dp, end = 16.dp)
+        ) {
+            TranslateLanguagePill(
+                sourceLabel = state.translateSourceLabel,
+                targetCode = state.translateTargetCode,
+                isTranslating = state.isTranslating,
+                errorText = state.translateError,
+                pillBg = sheetBg,
+                pillFg = sheetFg,
+                pillMuted = sheetMuted,
+                pillBorder = pillBorder,
+                onSelectTarget = onSelectTranslateTarget,
+                onClose = onToggleTranslate
+            )
+        }
 
         // Copied confirmation pill
         AnimatedVisibility(
@@ -203,12 +265,96 @@ fun AssistantOverlayScreen(
             }
         }
 
-        // Bottom Dock: Floating Copy Bar + Classic Assistant Bottom Sheet + 4-color Glow Bar
+        // Bottom Dock: Floating QR / Copy Bar + Classic Assistant Bottom Sheet + 4-color Glow Bar
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
         ) {
+            AnimatedVisibility(
+                visible = state.selectedQrCode != null,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                state.selectedQrCode?.let { qr ->
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = sheetBg,
+                        tonalElevation = 8.dp,
+                        shadowElevation = 8.dp,
+                        border = BorderStroke(1.dp, GoogleBrandColors.Green.copy(alpha = 0.55f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = qr.displayValue,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = sheetFg
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            if (qr.isUrl) {
+                                OutlinedButton(
+                                    onClick = { onQrAction(qr, true) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, pillBorder),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Link,
+                                        contentDescription = null,
+                                        tint = GoogleBrandColors.Green,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Open", style = MaterialTheme.typography.labelSmall, color = sheetFg)
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+                            Button(
+                                onClick = { onQrAction(qr, false) },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = GoogleBrandColors.Green,
+                                    contentColor = Color.White
+                                ),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                modifier = Modifier.height(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Copy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Copy")
+                            }
+                            IconButton(
+                                onClick = onClearSelection,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Close,
+                                    contentDescription = "Clear selection",
+                                    tint = sheetMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             AnimatedVisibility(
                 visible = state.selectedIds.isNotEmpty(),
                 enter = fadeIn() + slideInVertically { it / 2 },
@@ -285,20 +431,6 @@ fun AssistantOverlayScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Copy")
-                        }
-
-                        if (state.selectedIds.size < state.blocks.size) {
-                            IconButton(
-                                onClick = onSelectAll,
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.SelectAll,
-                                    contentDescription = "Select all",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
                         }
 
                         IconButton(
@@ -448,7 +580,7 @@ fun AssistantOverlayScreen(
                                     selected = state.selectTextMode,
                                     onClick = onToggleSelectMode,
                                     shape = chipShape,
-                                    label = { Text("Select text", fontWeight = FontWeight.Medium) },
+                                    label = { Text("Select", fontWeight = FontWeight.Medium) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = AppIcons.TextLines,
@@ -520,11 +652,12 @@ fun AssistantOverlayScreen(
                                     )
                                 )
 
-                                AssistChip(
-                                    onClick = onTranslate,
+                                FilterChip(
+                                    selected = state.translateMode,
+                                    onClick = onToggleTranslate,
                                     enabled = state.blocks.isNotEmpty(),
                                     shape = chipShape,
-                                    label = { Text("Translate") },
+                                    label = { Text("Translate", fontWeight = FontWeight.Medium) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = AppIcons.Link,
@@ -532,42 +665,23 @@ fun AssistantOverlayScreen(
                                             modifier = Modifier.size(18.dp)
                                         )
                                     },
-                                    border = AssistChipDefaults.assistChipBorder(
+                                    border = FilterChipDefaults.filterChipBorder(
                                         enabled = state.blocks.isNotEmpty(),
-                                        borderColor = pillBorder
+                                        selected = state.translateMode,
+                                        borderColor = pillBorder,
+                                        selectedBorderColor = GoogleBrandColors.Yellow.copy(alpha = 0.7f)
                                     ),
-                                    colors = AssistChipDefaults.assistChipColors(
+                                    colors = FilterChipDefaults.filterChipColors(
                                         containerColor = pillBg,
                                         labelColor = sheetFg,
-                                        leadingIconContentColor = GoogleBrandColors.Yellow
+                                        iconColor = GoogleBrandColors.Yellow,
+                                        selectedContainerColor = GoogleBrandColors.Yellow.copy(
+                                            alpha = if (isDark) 0.22f else 0.14f
+                                        ),
+                                        selectedLabelColor = sheetFg,
+                                        selectedLeadingIconColor = GoogleBrandColors.Yellow
                                     )
                                 )
-
-                                state.qrCodes.firstOrNull()?.let { qr ->
-                                    AssistChip(
-                                        onClick = { onQrAction(qr) },
-                                        shape = chipShape,
-                                        label = {
-                                            Text(if (qr.isUrl) "QR: Open" else "QR: Copy")
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = if (qr.isUrl) AppIcons.Link else AppIcons.Copy,
-                                                contentDescription = null,
-                                                tint = GoogleBrandColors.Green,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        border = AssistChipDefaults.assistChipBorder(
-                                            enabled = true,
-                                            borderColor = pillBorder
-                                        ),
-                                        colors = AssistChipDefaults.assistChipColors(
-                                            containerColor = pillBg,
-                                            labelColor = sheetFg
-                                        )
-                                    )
-                                }
 
                                 AssistChip(
                                     onClick = onAskGemini,
@@ -607,10 +721,14 @@ fun AssistantOverlayScreen(
 private fun TextSelectionCanvas(
     screenshot: Bitmap?,
     blocks: List<ExtractedTextBlock>,
+    qrCodes: List<DetectedQrCode>,
+    selectedQrCode: DetectedQrCode?,
     selectedIds: Set<Int>,
     selectTextMode: Boolean,
+    showTextBoxes: Boolean,
     onToggleBlock: (Int) -> Unit,
     onSelectBlocks: (Set<Int>) -> Unit,
+    onSelectQrCode: (DetectedQrCode) -> Unit,
     onTapEmpty: () -> Unit
 ) {
     var dragStart by remember { mutableStateOf<Offset?>(null) }
@@ -619,18 +737,27 @@ private fun TextSelectionCanvas(
     Canvas(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(blocks, selectTextMode, screenshot) {
+            .pointerInput(blocks, qrCodes, selectTextMode, screenshot) {
                 detectTapGestures { tapOffset ->
-                    if (!selectTextMode) {
-                        onTapEmpty()
-                        return@detectTapGestures
-                    }
                     val scaleX = if (screenshot != null && screenshot.width > 0) {
                         size.width.toFloat() / screenshot.width.toFloat()
                     } else 1f
                     val scaleY = if (screenshot != null && screenshot.height > 0) {
                         size.height.toFloat() / screenshot.height.toFloat()
                     } else 1f
+
+                    val hitQr = qrCodes.firstOrNull { qr ->
+                        qr.bounds?.toComposeRect(scaleX, scaleY)?.inflate(8f)?.contains(tapOffset) == true
+                    }
+                    if (hitQr != null) {
+                        onSelectQrCode(hitQr)
+                        return@detectTapGestures
+                    }
+
+                    if (!selectTextMode) {
+                        onTapEmpty()
+                        return@detectTapGestures
+                    }
 
                     val hit = blocks.lastOrNull { block ->
                         val rect = block.bounds.toComposeRect(scaleX, scaleY)
@@ -697,7 +824,27 @@ private fun TextSelectionCanvas(
         } else 1f
 
         val corner = CornerRadius(8.dp.toPx(), 8.dp.toPx())
-        for (block in blocks) {
+        for (qr in qrCodes) {
+            val qrBounds = qr.bounds ?: continue
+            val rect = qrBounds.toComposeRect(scaleX, scaleY)
+            val isQrSelected = selectedQrCode?.rawValue == qr.rawValue
+            drawRoundRect(
+                color = GoogleBrandColors.Green.copy(alpha = if (isQrSelected) 0.34f else 0.16f),
+                topLeft = rect.topLeft,
+                size = rect.size,
+                cornerRadius = corner
+            )
+            drawRoundRect(
+                color = GoogleBrandColors.Green,
+                topLeft = rect.topLeft,
+                size = rect.size,
+                cornerRadius = corner,
+                style = Stroke(width = if (isQrSelected) 2.5.dp.toPx() else 1.8.dp.toPx())
+            )
+        }
+
+        if (showTextBoxes) {
+            for (block in blocks) {
             val rect = block.bounds.toComposeRect(scaleX, scaleY)
             val isSelected = block.id in selectedIds
             drawRoundRect(
@@ -721,6 +868,7 @@ private fun TextSelectionCanvas(
                 cornerRadius = corner,
                 style = Stroke(width = if (isSelected) 2.dp.toPx() else 1.dp.toPx())
             )
+        }
         }
 
         val start = dragStart
@@ -756,6 +904,170 @@ private fun android.graphics.Rect.toComposeRect(scaleX: Float, scaleY: Float): R
         right = right * scaleX,
         bottom = bottom * scaleY
     )
+
+@Composable
+private fun InPlaceTranslationOverlay(
+    screenshot: Bitmap?,
+    blocks: List<ExtractedTextBlock>,
+    translatedTexts: Map<Int, String>,
+    selectedIds: Set<Int>,
+    sheetBg: Color,
+    sheetFg: Color,
+    onToggleBlock: (Int) -> Unit
+) {
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val widthPx = with(density) { maxWidth.toPx() }
+        val heightPx = with(density) { maxHeight.toPx() }
+        val scaleX = if (screenshot != null && screenshot.width > 0) {
+            widthPx / screenshot.width.toFloat()
+        } else 1f
+        val scaleY = if (screenshot != null && screenshot.height > 0) {
+            heightPx / screenshot.height.toFloat()
+        } else 1f
+
+        for (block in blocks) {
+            val translated = translatedTexts[block.id] ?: continue
+            val rect = block.bounds.toComposeRect(scaleX, scaleY)
+            val boxW = with(density) { rect.width.toDp() }
+            val boxH = with(density) { rect.height.toDp() }
+            val isSelected = block.id in selectedIds
+            val fontSizeSp = (boxH.value * 0.56f).coerceIn(9f, 16f).sp
+
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(rect.left.toInt(), rect.top.toInt()) }
+                    .size(width = boxW.coerceAtLeast(24.dp), height = boxH.coerceAtLeast(16.dp))
+                    .background(
+                        color = if (isSelected) {
+                            GoogleBrandColors.Blue.copy(alpha = 0.88f)
+                        } else {
+                            sheetBg.copy(alpha = 0.94f)
+                        },
+                        shape = RoundedCornerShape(4.dp)
+                    )
+                    .border(
+                        width = if (isSelected) 1.5.dp else 0.5.dp,
+                        color = if (isSelected) GoogleBrandColors.Blue else GoogleBrandColors.Yellow.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(4.dp)
+                    )
+                    .clickable { onToggleBlock(block.id) }
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = translated,
+                    color = if (isSelected) Color.White else sheetFg,
+                    fontSize = fontSizeSp,
+                    lineHeight = fontSizeSp * 1.15f,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TranslateLanguagePill(
+    sourceLabel: String,
+    targetCode: String,
+    isTranslating: Boolean,
+    errorText: String?,
+    pillBg: Color,
+    pillFg: Color,
+    pillMuted: Color,
+    pillBorder: Color,
+    onSelectTarget: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val targetLabel = ScreenTranslator.labelForCode(targetCode)
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = pillBg,
+        tonalElevation = 8.dp,
+        shadowElevation = 8.dp,
+        border = BorderStroke(1.dp, pillBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isTranslating) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = GoogleBrandColors.Blue
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Translating...",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = pillMuted
+                )
+            } else if (errorText != null) {
+                Text(
+                    text = errorText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = GoogleBrandColors.Red,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(180.dp)
+                )
+            } else {
+                Text(
+                    text = "Auto ($sourceLabel)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = pillMuted
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "->",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = pillMuted
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Box {
+                    Text(
+                        text = "$targetLabel v",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = GoogleBrandColors.Blue,
+                        modifier = Modifier
+                            .clickable { expanded = true }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                    DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false }
+                    ) {
+                        ScreenTranslator.targetLanguages.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.label) },
+                                onClick = {
+                                    expanded = false
+                                    onSelectTarget(option.code)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = AppIcons.Close,
+                    contentDescription = "Close translate",
+                    tint = pillMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun AssistantDotsIcon(

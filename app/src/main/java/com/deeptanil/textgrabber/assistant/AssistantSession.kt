@@ -34,6 +34,7 @@ import com.deeptanil.textgrabber.data.UserPreferencesRepository
 import com.deeptanil.textgrabber.ui.AssistantOverlayScreen
 import com.deeptanil.textgrabber.ui.theme.TextGrabberTheme
 import com.deeptanil.textgrabber.ui.theme.resolveDarkTheme
+import com.google.mlkit.nl.translate.TranslateLanguage
 import com.deeptanil.textgrabber.updater.UpdateScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,11 +53,18 @@ data class OverlayUiState(
     val isScanning: Boolean = true,
     val blocks: List<ExtractedTextBlock> = emptyList(),
     val qrCodes: List<DetectedQrCode> = emptyList(),
+    val selectedQrCode: DetectedQrCode? = null,
     val selectTextMode: Boolean = true,
     val granularity: SelectionGranularity = SelectionGranularity.PARAGRAPH,
     val selectedIds: Set<Int> = emptySet(),
     val hapticFeedbackEnabled: Boolean = true,
-    val copiedBannerVisible: Boolean = false
+    val copiedBannerVisible: Boolean = false,
+    val translateMode: Boolean = false,
+    val isTranslating: Boolean = false,
+    val translateSourceLabel: String = "Auto",
+    val translateTargetCode: String = TranslateLanguage.ENGLISH,
+    val translatedTexts: Map<Int, String> = emptyMap(),
+    val translateError: String? = null
 )
 
 class AssistantSession(context: Context) :
@@ -122,20 +130,19 @@ class AssistantSession(context: Context) :
                             }
                         },
                         onClearSelection = {
-                            uiState.update { it.copy(selectedIds = emptySet()) }
+                            uiState.update { it.copy(selectedIds = emptySet(), selectedQrCode = null) }
                         },
-                        onSelectAll = {
-                            uiState.update { current ->
-                                current.copy(selectedIds = current.blocks.map { it.id }.toSet())
-                            }
+                        onSelectQrCode = { qr ->
+                            uiState.update { it.copy(selectedQrCode = qr, selectedIds = emptySet()) }
                         },
                         onCopySelected = { copySelectedText() },
                         onShareSelected = { shareSelectedText() },
                         onOpenEntity = { entity -> openEntity(entity) },
-                        onQrAction = { qr -> handleQrCode(qr) },
+                        onQrAction = { qr, openUrl -> handleQrCode(qr, openUrl) },
                         onCopyAll = { copyAllText() },
                         onSearch = { searchSelectedOrAll() },
-                        onTranslate = { translateSelectedOrAll() },
+                        onToggleTranslate = { toggleTranslateMode() },
+                        onSelectTranslateTarget = { targetCode -> setTranslateTarget(targetCode) },
                         onAskGemini = { askGemini() },
                         onDismiss = { finish() }
                     )
@@ -292,7 +299,9 @@ class AssistantSession(context: Context) :
         }
         return state.blocks
             .filter { it.id in state.selectedIds }
-            .joinToString(separator = separator) { it.text }
+            .joinToString(separator = separator) { block ->
+                if (state.translateMode) state.translatedTexts[block.id] ?: block.text else block.text
+            }
             .trim()
     }
 
@@ -308,7 +317,9 @@ class AssistantSession(context: Context) :
             }
         }
         return state.blocks
-            .joinToString(separator = separator) { it.text }
+            .joinToString(separator = separator) { block ->
+                if (state.translateMode) state.translatedTexts[block.id] ?: block.text else block.text
+            }
             .trim()
     }
 
@@ -392,31 +403,59 @@ class AssistantSession(context: Context) :
         finish()
     }
 
-    private fun translateSelectedOrAll() {
-        val text = getSelectedText().ifEmpty { getAllText() }
-        if (text.isEmpty()) return
-        val translateAppIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            setPackage("com.google.android.apps.translate")
-            putExtra(Intent.EXTRA_TEXT, text)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun toggleTranslateMode() {
+        val current = uiState.value
+        if (current.translateMode) {
+            uiState.update {
+                it.copy(
+                    translateMode = false,
+                    isTranslating = false,
+                    translateError = null
+                )
+            }
+            return
         }
-        val launched = runCatching {
-            context.startActivity(translateAppIntent)
-            true
-        }.getOrDefault(false)
-        if (!launched) {
-            val webIntent = Intent(
-                Intent.ACTION_VIEW,
-                Uri.parse("https://translate.google.com/?sl=auto&text=${Uri.encode(text)}")
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(webIntent) }
-        }
-        finish()
+        uiState.update { it.copy(translateMode = true, translateError = null) }
+        runTranslation(current.translateTargetCode)
     }
 
-    private fun handleQrCode(qr: com.deeptanil.textgrabber.assistant.DetectedQrCode) {
-        if (qr.isUrl) {
+    private fun setTranslateTarget(targetCode: String) {
+        uiState.update { it.copy(translateTargetCode = targetCode, translateError = null) }
+        if (uiState.value.translateMode) {
+            runTranslation(targetCode)
+        }
+    }
+
+    private fun runTranslation(targetCode: String) {
+        val blocks = uiState.value.blocks
+        if (blocks.isEmpty()) return
+        sessionScope.launch {
+            uiState.update { it.copy(isTranslating = true, translateError = null) }
+            val result = withContext(Dispatchers.Default) {
+                ScreenTranslator.translateBlocks(blocks, sourceCode = null, targetCode = targetCode)
+            }
+            result.onSuccess { res ->
+                uiState.update {
+                    it.copy(
+                        isTranslating = false,
+                        translateSourceLabel = res.detectedSourceLabel,
+                        translatedTexts = res.translatedByBlockId,
+                        translateError = null
+                    )
+                }
+            }.onFailure { err ->
+                uiState.update {
+                    it.copy(
+                        isTranslating = false,
+                        translateError = err.message ?: "Translation failed"
+                    )
+                }
+            }
+        }
+    }
+
+    private fun handleQrCode(qr: DetectedQrCode, openUrl: Boolean) {
+        if (openUrl && qr.isUrl) {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(qr.rawValue))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { context.startActivity(intent) }

@@ -617,20 +617,6 @@ private fun MainDashboardScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             MonoOptionSelector(
-                title = "OCR script",
-                subtitle = if (settings.ocrScript == OcrScript.AUTO) {
-                    "Auto-detected: ${TextExtractor.describeAutoDetectedScript()}"
-                } else {
-                    settings.ocrScript.description
-                },
-                options = OcrScript.entries.map { it to it.label },
-                selected = settings.ocrScript,
-                onSelect = { scope.launch { prefsRepo.setOcrScript(it) } }
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            MonoOptionSelector(
                 title = "Theme",
                 subtitle = "App and overlay appearance",
                 options = ThemePreference.entries.map { it to it.label },
@@ -748,7 +734,7 @@ private fun MainDashboardScreen(
                 is DownloadState.Idle -> {
                     val runCheck = {
                         isCheckingUpdate = true
-                        updateStatusText = "Checking GitHub releases..."
+                        updateStatusText = "Checking..."
                         scope.launch {
                             when (val outcome = AppUpdater.checkForUpdateOnly(context, prefsRepo)) {
                                 is UpdateCheckOutcome.UpToDate -> {
@@ -757,29 +743,29 @@ private fun MainDashboardScreen(
                                 }
                                 is UpdateCheckOutcome.Available -> {
                                     isCheckingUpdate = false
-                                    updateStatusText = "Found v${outcome.version}. Downloading..."
+                                    updateStatusText = "Downloading v${outcome.version}..."
                                     when (val res = AppUpdater.downloadUpdate(context, prefsRepo, outcome.version, outcome.downloadUrl, notify = false)) {
                                         is UpdateResult.ReadyToInstall -> {
-                                            updateStatusText = "v${res.version} ready to install"
+                                            updateStatusText = "v${res.version} ready"
                                             triggerInstall(res.apkFile)
                                         }
                                         is UpdateResult.Cancelled -> {
-                                            updateStatusText = "Download cancelled"
+                                            updateStatusText = "Cancelled"
                                         }
                                         is UpdateResult.Error -> {
-                                            updateStatusText = "Download failed: ${res.message}"
+                                            updateStatusText = "Failed: ${res.message}"
                                         }
                                         is UpdateResult.UpToDate -> Unit
                                     }
                                 }
                                 is UpdateCheckOutcome.ReadyToInstall -> {
                                     isCheckingUpdate = false
-                                    updateStatusText = "v${outcome.version} ready to install"
+                                    updateStatusText = "v${outcome.version} ready"
                                     triggerInstall(outcome.apkFile)
                                 }
                                 is UpdateCheckOutcome.Error -> {
                                     isCheckingUpdate = false
-                                    updateStatusText = "Check failed: ${outcome.message}"
+                                    updateStatusText = "Failed: ${outcome.message}"
                                 }
                             }
                         }
@@ -918,46 +904,63 @@ private fun MainDashboardScreen(
                             }
                         }
                     } else {
-                        OutlinedButton(
-                            enabled = !isCheckingUpdate,
-                            onClick = runCheck,
-                            shape = sharp,
-                            border = BorderStroke(1.dp, mono.border),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                            modifier = Modifier.height(38.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            if (isCheckingUpdate) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 1.8.dp,
+                            OutlinedButton(
+                                enabled = !isCheckingUpdate,
+                                onClick = runCheck,
+                                shape = sharp,
+                                border = BorderStroke(1.dp, mono.border),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                modifier = Modifier.height(38.dp)
+                            ) {
+                                if (isCheckingUpdate) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 1.8.dp,
+                                        color = mono.fg
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = AppIcons.Refresh,
+                                        contentDescription = null,
+                                        tint = mono.fg,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isCheckingUpdate) "CHECKING..." else "CHECK FOR UPDATES",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        letterSpacing = 0.8.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
                                     color = mono.fg
                                 )
-                            } else {
-                                Icon(
-                                    imageVector = AppIcons.Refresh,
-                                    contentDescription = null,
-                                    tint = mono.fg,
-                                    modifier = Modifier.size(15.dp)
+                            }
+
+                            updateStatusText?.let { text ->
+                                val inlineText = if (text.length <= 28) text else "Update failed"
+                                Text(
+                                    text = inlineText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = mono.muted,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (isCheckingUpdate) "CHECKING..." else "CHECK FOR UPDATES",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    letterSpacing = 0.8.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = mono.fg
-                            )
                         }
                     }
                 }
             }
 
-            updateStatusText?.let { text ->
+            updateStatusText?.takeIf { it.length > 28 }?.let { longText ->
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = text,
+                    text = longText,
                     style = MaterialTheme.typography.bodySmall,
                     color = mono.muted
                 )

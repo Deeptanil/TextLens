@@ -35,13 +35,13 @@ class ScreenCaptureActivity : ComponentActivity() {
 
         val captureTarget = intent.getStringExtra(EXTRA_CAPTURE_TARGET) ?: TARGET_FULL_SCREEN
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val captureIntent = if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-            captureTarget == TARGET_FULL_SCREEN
-        ) {
-            manager.createScreenCaptureIntent(
+        val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val config = if (captureTarget == TARGET_FULL_SCREEN) {
                 MediaProjectionConfig.createConfigForDefaultDisplay()
-            )
+            } else {
+                MediaProjectionConfig.createConfigForUserChoice()
+            }
+            manager.createScreenCaptureIntent(config)
         } else {
             manager.createScreenCaptureIntent()
         }

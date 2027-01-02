@@ -32,7 +32,8 @@ enum class SelectionGranularity {
 data class DetectedQrCode(
     val rawValue: String,
     val displayValue: String,
-    val isUrl: Boolean
+    val isUrl: Boolean,
+    val bounds: Rect?
 )
 
 data class ExtractedTextBlock(
@@ -264,7 +265,12 @@ object TextExtractor {
                 val isUrl = barcode.valueType == Barcode.TYPE_URL ||
                     raw.startsWith("http://", ignoreCase = true) ||
                     raw.startsWith("https://", ignoreCase = true)
-                DetectedQrCode(rawValue = raw, displayValue = display, isUrl = isUrl)
+                DetectedQrCode(
+                    rawValue = raw,
+                    displayValue = display,
+                    isUrl = isUrl,
+                    bounds = barcode.boundingBox
+                )
             }.distinctBy { it.rawValue }
         }.getOrDefault(emptyList())
     }
