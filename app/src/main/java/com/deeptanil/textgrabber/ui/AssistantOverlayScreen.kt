@@ -79,6 +79,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -141,6 +142,7 @@ fun AssistantOverlayScreen(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val currentSelectedIds by rememberUpdatedState(state.selectedIds)
     var lastDragHapticMs by remember { mutableLongStateOf(0L) }
     val sheetEntrance = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
@@ -222,7 +224,7 @@ fun AssistantOverlayScreen(
                     onSelectBlocks = { ids ->
                         val now = System.currentTimeMillis()
                         if (state.hapticFeedbackEnabled &&
-                            ids.any { it !in state.selectedIds } &&
+                            ids.any { it !in currentSelectedIds } &&
                             now - lastDragHapticMs >= 120L
                         ) {
                             lastDragHapticMs = now
@@ -855,8 +857,11 @@ private fun TextSelectionCanvas(
                         dragStart = start
                         dragCurrent = start
                     },
-                    onDrag = { change, _ ->
+                    onDrag = { change, dragAmount ->
                         change.consume()
+                        if (dragAmount.getDistance() < 1.5f) {
+                            return@detectDragGesturesAfterLongPress
+                        }
                         dragCurrent = change.position
                         val start = dragStart ?: return@detectDragGesturesAfterLongPress
                         val end = dragCurrent ?: return@detectDragGesturesAfterLongPress
