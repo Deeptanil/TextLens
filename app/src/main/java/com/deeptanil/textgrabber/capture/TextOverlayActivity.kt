@@ -27,8 +27,11 @@ import com.deeptanil.textgrabber.data.AppSettings
 import com.deeptanil.textgrabber.data.UserPreferencesRepository
 import com.deeptanil.textgrabber.ui.AssistantOverlayScreen
 import com.deeptanil.textgrabber.ui.theme.TextGrabberTheme
+import com.deeptanil.textgrabber.updater.UpdateScheduler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -279,6 +282,10 @@ class TextOverlayActivity : ComponentActivity() {
         extractionJob?.cancel()
         autoDismissJob?.cancel()
         CaptureHolder.clear()
+        val appCtx = applicationContext
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            UpdateScheduler.triggerIfDue(appCtx)
+        }
         super.onDestroy()
     }
 }

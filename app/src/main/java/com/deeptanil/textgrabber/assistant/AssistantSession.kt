@@ -158,7 +158,6 @@ class AssistantSession(context: Context) :
                 granularity = currentSettings.selectionGranularity,
                 isScanning = true
             )
-            UpdateScheduler.triggerIfDue(context.applicationContext)
         }
 
         if (lifecycleRegistry.currentState != Lifecycle.State.RESUMED) {
@@ -384,6 +383,10 @@ class AssistantSession(context: Context) :
         assistBlocks = emptyList()
         ocrBlocks = emptyList()
         uiState.value = OverlayUiState()
+
+        sessionScope.launch {
+            UpdateScheduler.triggerIfDue(context.applicationContext)
+        }
 
         if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)

@@ -15,7 +15,7 @@ object UpdateScheduler {
 
     private const val PERIODIC_WORK_NAME = "textgrabber_daily_update_check"
     private const val ONE_TIME_WORK_NAME = "textgrabber_on_demand_update_check"
-    private const val MIN_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L // 6 hours
+    private const val MIN_CHECK_INTERVAL_MS = 15L * 60L * 1000L // 15 minutes
 
     private val networkConstraints = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED)
