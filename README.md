@@ -1,27 +1,58 @@
 # TextLens
 
-A lightweight, minimal monochrome Android Digital Assistant app (Kotlin + Jetpack Compose) that brings back instant **"Select text"** / **"Search screen"** functionality—without using `AccessibilityService`, Root, Shizuku, or background polling.
+**Select and copy any text on your Android screen without `AccessibilityService`, Root, or background battery drain.**
+
+Website: **[textlens.deeptanil.in](https://textlens.deeptanil.in)** | Downloads: **[GitHub Releases](https://github.com/Deeptanil/TextLens/releases)**
+
+---
 
 ## Why TextLens?
-- **Zero `AccessibilityService`:** Banking, UPI, and payment apps will never detect or block it.
-- **Three Ways to Trigger:**
-  1. **Quick Settings Tile (Keep Gemini as Assistant):** Swipe down the status bar and tap **TextLens** to collapse the shade and capture the visible screen (or grab your latest screenshot).
-  2. **Home Screen Widget (App Picker):** Tap the monochrome **TextLens** widget on your home screen to pick the exact app you want to capture text from.
-  3. **Default Digital Assistant:** Set TextLens as your system Digital Assistant for instant 1-gesture capture.
-- **~0% idle battery drain:** Only runs when triggered.
-- **Dual Text Extraction & Line/Word Toggle:** Combines Android `AssistStructure` with fast, downscaled offline **Google ML Kit Text Recognition**, plus live `LINE` / `WORD` granularity switching.
-- **Smart Entity Actions & Monochrome Overlay:** Tap or drag to select text, auto-detect URLs, emails, and phone numbers (`OPEN`, `MAIL`, `CALL`), `SHARE`, `COPY ALL`, `SEARCH`, or 1-tap `GEMINI`.
-- **Guided Setup & Built-in Auto-Updater:** Clean onboarding checklist, monochrome permission dialogs, daily GitHub Releases check (with `-beta` opt-in), local APK caching, and automatic cleanup of obsolete APKs.
 
-## Setup
-1. Install the latest signed APK from [Releases](https://github.com/Deeptanil/TextLens/releases).
-2. Complete the guided **Setup** screen (set **TextLens** as Default Digital Assistant, allow notifications/installs/unrestricted battery as desired).
-3. **OEM Tips:**
-   - **Samsung (One UI):** Settings → Apps → TextLens → Battery → **Unrestricted**.
-   - **Xiaomi / HyperOS:** Enable **Autostart** and **Display pop-up windows while running in the background**.
+When Google replaced Google Assistant with Gemini, the instant **"Select text"** overlay disappeared. Most third-party text grabbers use `AccessibilityService`, which causes banking, UPI, and enterprise apps to lock you out until you disable it.
+
+TextLens solves this cleanly:
+- **Zero `AccessibilityService`:** Banking and payment apps never flag or block it.
+- **~0% Idle Battery:** Runs only when you trigger it.
+- **Works Offline:** Uses Android's `AssistStructure` + bundled Google ML Kit Latin OCR (~20 MB signed APK).
+- **Paragraph, Line, or Word Selection:** Switch between `PARA`, `LINE`, and `WORD` modes on the fly (remembers your last choice).
+- **Smart Actions + Gemini:** Auto-detects URLs (`OPEN`), emails (`MAIL`), and phone numbers (`CALL`), or sends the captured screen + selected text straight to Gemini.
+- **Built-in Auto-Updater:** Checks GitHub Releases daily and on use, downloads signed APKs with live progress, and cleans up old cached APKs automatically.
+
+---
+
+## 3 Ways to Trigger TextLens
+
+1. **Quick Settings Tile (Keep Gemini as Default Assistant):**
+   - Swipe down your status bar and tap **TextLens**.
+   - **Capture mode:** Takes a screenshot directly. *(Optional: run the one-time ADB command below to skip Android's capture dialog.)*
+   - **Screenshot mode:** Reads a screenshot you just took (last 30s) or works with **Share -> TextLens** from any screenshot.
+2. **Home Screen Widget (`TextLens` or `TextLens (1x1)`):**
+   - Tap the monochrome widget on your home screen to pick the exact app you want to grab text from (Android 14+).
+3. **Default Digital Assistant:**
+   - Set TextLens as your system Digital Assistant for instant 1-gesture capture on any screen, with 1-tap **Ask Gemini** whenever you want Gemini.
+
+---
+
+## Quick Setup
+
+1. Download the latest signed APK from **[Releases](https://github.com/Deeptanil/TextLens/releases)** (or **[textlens.deeptanil.in](https://textlens.deeptanil.in)**).
+2. Open **TextLens** and follow the **Setup** checklist (`01` to `05`).
+3. *(Optional)* **Skip the Android Screen Capture Dialog via ADB (No Root):**
+   Run this once from your computer while your phone is connected via ADB:
+   ```bash
+   adb shell appops set com.deeptanil.textgrabber PROJECT_MEDIA allow
+   ```
+   TextLens automatically detects this in Settings and shows `Instant capture (ADB): Active`.
+
+### OEM Reliability Tips
+- **Samsung (One UI):** Settings -> Apps -> TextLens -> Battery -> **Unrestricted**.
+- **Xiaomi / HyperOS:** Settings -> Apps -> TextLens -> enable **Autostart** and **Display pop-up windows while running in the background**.
+
+---
 
 ## Versioning Policy
+
 - `x.x.1` (Patch): Minor updates, small improvements, and bug fixes.
 - `x.1.x` (Minor): Major feature updates, new UI, or new screens.
-- `1.x.x` (Major): Breaking or milestone releases (explicitly requested).
-- `-beta` / `-beta.N`: Published as GitHub **pre-releases** (opt-in inside app settings).
+- `1.x.x` (Major): Milestone releases.
+- `-beta` / `-beta.N`: Pre-release test builds (enable **Include pre-releases (-beta)** in app settings).

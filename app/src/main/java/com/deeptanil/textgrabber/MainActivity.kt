@@ -1,9 +1,12 @@
 package com.deeptanil.textgrabber
 
 import android.Manifest
+import android.app.AppOpsManager
 import android.app.StatusBarManager
 import android.app.role.RoleManager
 import android.appwidget.AppWidgetManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -13,6 +16,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.Process
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -188,6 +192,7 @@ private fun TextLensRoot(prefsRepo: UserPreferencesRepository) {
             },
             onOpenInstallPermission = { openInstallUnknownAppsSettings(context) },
             onOpenBatterySettings = { openBatteryOptimizationSettings(context) },
+            onCopyAdbCommand = { copyAdbInstantCaptureCommand(context) },
             onComplete = {
                 showSetupManually = false
                 scope.launch { prefsRepo.setOnboardingCompleted(true) }
@@ -636,7 +641,54 @@ private fun MainDashboardScreen(
                 }
             }
 
-            if (settings.tileMode == TileCaptureMode.SCREENSHOT) {
+            if (settings.tileMode == TileCaptureMode.CAPTURE) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = if (status.instantCaptureGranted) {
+                                "Instant capture (ADB): Active"
+                            } else {
+                                "Instant capture (ADB): Optional"
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = mono.fg
+                        )
+                        Text(
+                            text = if (status.instantCaptureGranted) {
+                                "Quick Tile skips Android's capture dialog"
+                            } else {
+                                "Run once via ADB to skip Android's capture dialog"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = mono.muted
+                        )
+                    }
+                    if (!status.instantCaptureGranted) {
+                        OutlinedButton(
+                            onClick = { copyAdbInstantCaptureCommand(context) },
+                            shape = sharp,
+                            border = BorderStroke(1.dp, mono.border),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Text(
+                                text = "COPY ADB",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    letterSpacing = 0.8.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = mono.fg
+                            )
+                        }
+                    }
+                }
+            } else if (settings.tileMode == TileCaptureMode.SCREENSHOT) {
                 MonoSwitchRow(
                     title = "Delete screenshot after grab",
                     subtitle = "Auto-remove the temporary screenshot when done",
@@ -1096,13 +1148,43 @@ private fun readSetupStatus(context: Context): SetupStatus {
 
     val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
     val ignoringBattery = pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+    val instantCapture = hasInstantCapturePermission(context)
 
     return SetupStatus(
         isDefaultAssistant = isDefaultAssistant,
         notificationsGranted = notificationsGranted,
         canInstallPackages = canInstallPackages,
-        ignoringBatteryOptimizations = ignoringBattery
+        ignoringBatteryOptimizations = ignoringBattery,
+        instantCaptureGranted = instantCapture
     )
+}
+
+private fun hasInstantCapturePermission(context: Context): Boolean {
+    val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
+    val mode = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(
+                "android:project_media",
+                Process.myUid(),
+                context.packageName
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(
+                "android:project_media",
+                Process.myUid(),
+                context.packageName
+            )
+        }
+    }.getOrDefault(AppOpsManager.MODE_ERRORED)
+    return mode == AppOpsManager.MODE_ALLOWED
+}
+
+private fun copyAdbInstantCaptureCommand(context: Context) {
+    val cmd = "adb shell appops set ${context.packageName} PROJECT_MEDIA allow"
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("TextLens ADB command", cmd))
+    Toast.makeText(context, "Copied ADB command to clipboard", Toast.LENGTH_SHORT).show()
 }
 
 private fun openAssistantSettings(context: Context) {

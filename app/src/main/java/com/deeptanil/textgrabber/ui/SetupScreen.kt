@@ -39,7 +39,8 @@ data class SetupStatus(
     val isDefaultAssistant: Boolean,
     val notificationsGranted: Boolean,
     val canInstallPackages: Boolean,
-    val ignoringBatteryOptimizations: Boolean
+    val ignoringBatteryOptimizations: Boolean,
+    val instantCaptureGranted: Boolean = false
 )
 
 @Composable
@@ -49,6 +50,7 @@ fun SetupScreen(
     onRequestNotifications: () -> Unit,
     onOpenInstallPermission: () -> Unit,
     onOpenBatterySettings: () -> Unit,
+    onCopyAdbCommand: () -> Unit,
     onComplete: () -> Unit
 ) {
     val mono = LocalMonoPalette.current
@@ -143,6 +145,20 @@ fun SetupScreen(
                 description = "Prevents Samsung/Xiaomi OEMs from killing the Assistant session service before it opens.",
                 actionLabel = if (status.ignoringBatteryOptimizations) "UNRESTRICTED" else "CONFIGURE",
                 onAction = onOpenBatterySettings
+            )
+
+            HorizontalDivider(color = mono.border)
+
+            SetupStepItem(
+                index = "05",
+                icon = AppIcons.Shield,
+                title = "Instant Capture (ADB)",
+                badge = if (status.instantCaptureGranted) "READY" else "OPTIONAL",
+                isDone = status.instantCaptureGranted,
+                description = "Optional one-time ADB command to skip Android's screen-capture prompt when using the Quick Settings tile while keeping Gemini as your assistant.",
+                actionLabel = if (status.instantCaptureGranted) "ACTIVE" else "COPY ADB COMMAND",
+                actionEnabled = !status.instantCaptureGranted,
+                onAction = onCopyAdbCommand
             )
 
             HorizontalDivider(color = mono.border)
