@@ -746,7 +746,7 @@ private fun MainDashboardScreen(
                 is DownloadState.Idle -> {
                     val runCheck = {
                         isCheckingUpdate = true
-                        updateStatusText = "Checking..."
+                        updateStatusText = null
                         scope.launch {
                             when (val outcome = AppUpdater.checkForUpdateOnly(context, prefsRepo)) {
                                 is UpdateCheckOutcome.UpToDate -> {
@@ -936,15 +936,17 @@ private fun MainDashboardScreen(
                                 )
                             }
 
-                            updateStatusText?.let { text ->
-                                val inlineText = if (text.length <= 28) text else "Update failed"
-                                Text(
-                                    text = inlineText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = mono.muted,
-                                    maxLines = 1,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
+                            if (!isCheckingUpdate) {
+                                updateStatusText?.let { text ->
+                                    val inlineText = if (text.length <= 28) text else "Update failed"
+                                    Text(
+                                        text = inlineText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = mono.muted,
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                }
                             }
                         }
                     }
