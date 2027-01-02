@@ -4,9 +4,10 @@ A lightweight, minimal monochrome Android Digital Assistant app (Kotlin + Jetpac
 
 ## Why TextLens?
 - **Zero `AccessibilityService`:** Banking, UPI, and payment apps will never detect or block it.
-- **Two Ways to Trigger:**
-  1. **Quick Settings Tile (Keep Gemini as Assistant):** Swipe down the status bar and tap **TextLens** to capture the screen and grab text while keeping Gemini on your power/corner gesture.
-  2. **Default Digital Assistant:** Set TextLens as your system Digital Assistant for instant 1-gesture capture.
+- **Three Ways to Trigger:**
+  1. **Quick Settings Tile (Keep Gemini as Assistant):** Swipe down the status bar and tap **TextLens** to collapse the shade and capture the visible screen (or grab your latest screenshot).
+  2. **Home Screen Widget (App Picker):** Tap the monochrome **TextLens** widget on your home screen to pick the exact app you want to capture text from.
+  3. **Default Digital Assistant:** Set TextLens as your system Digital Assistant for instant 1-gesture capture.
 - **~0% idle battery drain:** Only runs when triggered.
 - **Dual Text Extraction & Line/Word Toggle:** Combines Android `AssistStructure` with fast, downscaled offline **Google ML Kit Text Recognition**, plus live `LINE` / `WORD` granularity switching.
 - **Smart Entity Actions & Monochrome Overlay:** Tap or drag to select text, auto-detect URLs, emails, and phone numbers (`OPEN`, `MAIL`, `CALL`), `SHARE`, `COPY ALL`, `SEARCH`, or 1-tap `GEMINI`.

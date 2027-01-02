@@ -3,6 +3,7 @@ package com.deeptanil.textgrabber
 import android.Manifest
 import android.app.StatusBarManager
 import android.app.role.RoleManager
+import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -73,6 +74,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.deeptanil.textgrabber.capture.ScreenCaptureActivity
 import com.deeptanil.textgrabber.capture.ScreenshotGrabber
 import com.deeptanil.textgrabber.capture.TextGrabTileService
+import com.deeptanil.textgrabber.capture.TextLensWidgetProvider
 import com.deeptanil.textgrabber.data.AppSettings
 import com.deeptanil.textgrabber.data.ExtractionMode
 import com.deeptanil.textgrabber.data.TileCaptureMode
@@ -402,24 +404,46 @@ private fun MainDashboardScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = {
-                        context.startActivity(Intent(context, ScreenCaptureActivity::class.java))
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(40.dp),
-                    shape = sharp,
-                    border = BorderStroke(1.dp, mono.border)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "CAPTURE SCREEN NOW",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.9.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = mono.fg
-                    )
+                    OutlinedButton(
+                        onClick = { requestPinWidget(context) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                        shape = sharp,
+                        border = BorderStroke(1.dp, mono.border)
+                    ) {
+                        Text(
+                            text = "ADD WIDGET",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 0.8.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = mono.fg
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            context.startActivity(Intent(context, ScreenCaptureActivity::class.java))
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                        shape = sharp,
+                        border = BorderStroke(1.dp, mono.border)
+                    ) {
+                        Text(
+                            text = "CAPTURE NOW",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 0.8.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = mono.fg
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
             } else {
@@ -439,6 +463,23 @@ private fun MainDashboardScreen(
                     ) {
                         Text(
                             text = "ADD QUICK TILE",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 0.8.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = mono.fg
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { requestPinWidget(context) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                        shape = sharp,
+                        border = BorderStroke(1.dp, mono.border)
+                    ) {
+                        Text(
+                            text = "ADD WIDGET",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 letterSpacing = 0.8.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -1055,4 +1096,20 @@ private fun requestAddQuickSettingsTile(context: Context) {
             Toast.LENGTH_LONG
         ).show()
     }
+}
+
+private fun requestPinWidget(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val awm = context.getSystemService(AppWidgetManager::class.java)
+        val provider = ComponentName(context, TextLensWidgetProvider::class.java)
+        if (awm != null && awm.isRequestPinAppWidgetSupported) {
+            awm.requestPinAppWidget(provider, null, null)
+            return
+        }
+    }
+    Toast.makeText(
+        context,
+        "Long-press Home Screen -> Widgets -> drag TextLens",
+        Toast.LENGTH_LONG
+    ).show()
 }

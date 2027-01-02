@@ -3,7 +3,9 @@ package com.deeptanil.textgrabber.capture
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -37,6 +39,8 @@ class ScreenCaptureActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val forceCapture = intent.getBooleanExtra(EXTRA_FORCE_CAPTURE, false)
+        val captureTarget = intent.getStringExtra(EXTRA_CAPTURE_TARGET) ?: TARGET_FULL_SCREEN
+
         lifecycleScope.launch {
             val settings = UserPreferencesRepository(applicationContext).getSettings()
             if (!forceCapture && settings.tileMode == TileCaptureMode.SCREENSHOT) {
@@ -77,11 +81,24 @@ class ScreenCaptureActivity : ComponentActivity() {
             }
 
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            projectionLauncher.launch(manager.createScreenCaptureIntent())
+            val captureIntent = if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                captureTarget == TARGET_FULL_SCREEN
+            ) {
+                manager.createScreenCaptureIntent(
+                    MediaProjectionConfig.createConfigForDefaultDisplay()
+                )
+            } else {
+                manager.createScreenCaptureIntent()
+            }
+            projectionLauncher.launch(captureIntent)
         }
     }
 
     companion object {
         const val EXTRA_FORCE_CAPTURE = "extra_force_capture"
+        const val EXTRA_CAPTURE_TARGET = "extra_capture_target"
+        const val TARGET_FULL_SCREEN = "full_screen"
+        const val TARGET_PICK_APP = "pick_app"
     }
 }

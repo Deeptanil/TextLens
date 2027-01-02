@@ -21,6 +21,7 @@ class TextGrabTileService : TileService() {
         super.onClick()
         val intent = Intent(this, ScreenCaptureActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra(ScreenCaptureActivity.EXTRA_CAPTURE_TARGET, ScreenCaptureActivity.TARGET_FULL_SCREEN)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val pi = PendingIntent.getActivity(
