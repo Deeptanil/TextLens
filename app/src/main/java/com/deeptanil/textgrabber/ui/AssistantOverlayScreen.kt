@@ -41,12 +41,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
@@ -87,8 +89,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -231,6 +236,7 @@ fun AssistantOverlayScreen(
                         blocks = state.blocks,
                         translatedTexts = state.translatedTexts,
                         selectedIds = state.selectedIds,
+                        granularity = state.granularity,
                         sheetBg = sheetBg,
                         sheetFg = sheetFg,
                         onToggleBlock = { id ->
@@ -970,14 +976,20 @@ private fun InPlaceTranslationOverlay(
     blocks: List<ExtractedTextBlock>,
     translatedTexts: Map<Int, String>,
     selectedIds: Set<Int>,
+    granularity: SelectionGranularity,
     sheetBg: Color,
     sheetFg: Color,
     onToggleBlock: (Int) -> Unit
 ) {
     val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { maxHeight.toPx() }
+        val padPx = with(density) { 4.dp.toPx() }
+        val hPadPx = with(density) { 10.dp.toPx() }.toInt()
+        val vPadPx = with(density) { 4.dp.toPx() }.toInt()
         val scaleX = if (screenshot != null && screenshot.width > 0) {
             widthPx / screenshot.width.toFloat()
         } else 1f
@@ -988,38 +1000,105 @@ private fun InPlaceTranslationOverlay(
         for (block in blocks) {
             val translated = translatedTexts[block.id] ?: continue
             val rect = block.bounds.toComposeRect(scaleX, scaleY)
-            val boxW = with(density) { rect.width.toDp() }
-            val boxH = with(density) { rect.height.toDp() }
+            val boxW = with(density) { rect.width.toDp() }.coerceAtLeast(28.dp)
+            val boxH = with(density) { rect.height.toDp() }.coerceAtLeast(18.dp)
             val isSelected = block.id in selectedIds
-            val fontSizeSp = (boxH.value * 0.56f).coerceIn(9f, 16f).sp
+            val isHeading = granularity != SelectionGranularity.PARAGRAPH && boxH > 32.dp
+            val weight = if (isHeading) FontWeight.SemiBold else FontWeight.Normal
+
+            // Pick a natural starting font size based on paragraph vs line, then shrink until it fits
+            val lineCountGuess = if (granularity == SelectionGranularity.PARAGRAPH) {
+                max(1, block.text.count { it == '\n' } + 1)
+            } else {
+                1
+            }
+            val startSp = if (granularity == SelectionGranularity.PARAGRAPH) {
+                (boxH.value / lineCountGuess.toFloat() * 0.62f).coerceIn(10f, 16f)
+            } else {
+                (boxH.value * 0.62f).coerceIn(10f, 19f)
+            }
+
+            // Allow box to widen slightly if translated text is wider than original box, staying on screen
+            val maxAllowedWidthPx = (widthPx - padPx * 2f).toInt().coerceAtLeast(60)
+            val minWidthPx = rect.width.toInt().coerceAtLeast(with(density) { 28.dp.toPx() }.toInt())
+            val availableWidthPx = maxAllowedWidthPx.coerceAtLeast(minWidthPx)
+            val boxHeightPx = rect.height.toInt().coerceAtLeast(with(density) { 18.dp.toPx() }.toInt())
+
+            var chosenSp = startSp
+            var needsWiderBox = false
+
+            // First try fitting inside original box width + height by stepping font size down
+            for (candidate in generateSequence(startSp) { it - 1f }.takeWhile { it >= 8.5f }) {
+                val style = TextStyle(
+                    fontSize = candidate.sp,
+                    lineHeight = (candidate * 1.18f).sp,
+                    fontWeight = weight
+                )
+                val measured = textMeasurer.measure(
+                    text = translated,
+                    style = style,
+                    constraints = Constraints(maxWidth = (minWidthPx - hPadPx).coerceAtLeast(20))
+                )
+                if (measured.size.height <= (boxHeightPx - vPadPx).coerceAtLeast(12) && !measured.hasVisualOverflow) {
+                    chosenSp = candidate
+                    needsWiderBox = false
+                    break
+                }
+                chosenSp = candidate
+                needsWiderBox = true
+            }
+
+            // If still cramped at minimum font size, compute needed width up to screen width and let height wrap naturally
+            val finalWidthDp = if (needsWiderBox) {
+                val style = TextStyle(
+                    fontSize = chosenSp.sp,
+                    lineHeight = (chosenSp * 1.18f).sp,
+                    fontWeight = weight
+                )
+                val singleLineMeasure = textMeasurer.measure(
+                    text = translated,
+                    style = style,
+                    constraints = Constraints(maxWidth = (availableWidthPx - hPadPx).coerceAtLeast(40))
+                )
+                val desiredPx = (singleLineMeasure.size.width + hPadPx + 4).coerceIn(minWidthPx, availableWidthPx)
+                with(density) { desiredPx.toDp() }
+            } else {
+                boxW
+            }
+
+            val finalWidthPx = with(density) { finalWidthDp.toPx() }
+            val clampedLeftPx = rect.left.coerceIn(padPx, (widthPx - finalWidthPx - padPx).coerceAtLeast(padPx))
+            val clampedTopPx = rect.top.coerceAtLeast(padPx)
 
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(rect.left.toInt(), rect.top.toInt()) }
-                    .size(width = boxW.coerceAtLeast(24.dp), height = boxH.coerceAtLeast(16.dp))
+                    .offset { IntOffset(clampedLeftPx.toInt(), clampedTopPx.toInt()) }
+                    .widthIn(min = finalWidthDp, max = maxWidth - 8.dp)
+                    .heightIn(min = boxH)
                     .background(
                         color = if (isSelected) {
-                            GoogleBrandColors.Blue.copy(alpha = 0.88f)
+                            GoogleBrandColors.Blue.copy(alpha = 0.90f)
                         } else {
-                            sheetBg.copy(alpha = 0.94f)
+                            sheetBg.copy(alpha = 0.96f)
                         },
                         shape = RoundedCornerShape(4.dp)
                     )
                     .border(
-                        width = if (isSelected) 1.5.dp else 0.5.dp,
-                        color = if (isSelected) GoogleBrandColors.Blue else GoogleBrandColors.Yellow.copy(alpha = 0.45f),
+                        width = if (isSelected) 1.5.dp else 0.6.dp,
+                        color = if (isSelected) GoogleBrandColors.Blue else GoogleBrandColors.Yellow.copy(alpha = 0.50f),
                         shape = RoundedCornerShape(4.dp)
                     )
                     .clickable { onToggleBlock(block.id) }
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Text(
                     text = translated,
                     color = if (isSelected) Color.White else sheetFg,
-                    fontSize = fontSizeSp,
-                    lineHeight = fontSizeSp * 1.15f,
-                    overflow = TextOverflow.Ellipsis
+                    fontSize = chosenSp.sp,
+                    lineHeight = (chosenSp * 1.18f).sp,
+                    fontWeight = weight,
+                    softWrap = true
                 )
             }
         }
