@@ -12,6 +12,7 @@ captures/
 local.properties
 keystore.properties
 .keystore/
+.vercel/
 *.jks
 *.keystore
 

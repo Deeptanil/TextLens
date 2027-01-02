@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TextLens — Lightweight Screen Text Grabber for Android</title>
+  <meta name="description" content="Classic Google-Assistant-style on-screen text grabber for Android with zero AccessibilityService, offline ML Kit OCR, Quick Settings Tile, and Home Screen Widget." />
+  <meta property="og:title" content="TextLens — Grab Any Screen Text. Zero Accessibility." />
+  <meta property="og:description" content="Lightweight Android text grabber using VoiceInteractionService, Quick Settings Tile, and offline ML Kit OCR. Safe for banking and payment apps." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://textlens.deeptanil.in" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M4 16v3a1 1 0 0 0 1 1h3M16 20h3a1 1 0 0 0 1-1v-3"/>
+            <path d="M8 9h8M8 12h8M8 15h5"/>
+          </svg>
+        </span>
+        <span class="brand-name">TEXTLENS</span>
+        <span class="version-pill" id="navVersionPill">v1.4.0</span>
+      </div>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#triggers">Triggers</a>
+        <a href="#compare">Compare</a>
+        <a href="#download">Download</a>
+      </nav>
+
+      <div class="topbar-actions">
+        <a class="icon-btn" href="https://github.com/Deeptanil/TextLens" target="_blank" rel="noopener">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="Toggle theme">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+          </svg>
+          <span id="themeLabel">DARK</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <span class="kicker">ANDROID 8.0+ · ZERO ACCESSIBILITY · OFFLINE OCR</span>
+          <h1 class="hero-title">Grab any text on screen. Zero Accessibility.</h1>
+          <p class="hero-desc">
+            TextLens brings back the instant Google-Assistant-style "Select text" overlay without
+            <code>AccessibilityService</code>, Root, or Shizuku — so banking and payment apps never block you.
+          </p>
+
+          <div class="hero-ctas">
+            <a class="btn btn-primary" id="heroDownloadBtn" href="https://github.com/Deeptanil/TextLens/releases/latest" target="_blank" rel="noopener">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/>
+              </svg>
+              <span>Download APK</span>
+            </a>
+            <a class="btn btn-outline" href="https://github.com/Deeptanil/TextLens" target="_blank" rel="noopener">
+              Explore Source
+            </a>
+          </div>
+
+          <div class="hero-specs">
+            <div class="spec-item">
+              <span class="spec-val" id="heroVersionPill">v1.4.0</span>
+              <span class="spec-lbl">Latest Signed APK</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-val">~20 MB</span>
+              <span class="spec-lbl">R8 + ABI Shrunk</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-val">~0%</span>
+              <span class="spec-lbl">Idle Battery</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-val">100%</span>
+              <span class="spec-lbl">Offline ML Kit</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Overlay Demo -->
+        <div>
+          <div class="phone-frame" aria-label="Interactive TextLens overlay preview">
+            <div class="phone-status">
+              <span>10:37</span>
+              <span>INTERACTIVE PREVIEW</span>
+            </div>
+
+            <div class="phone-screen">
+              <div class="demo-toast" id="demoToast">Copied</div>
+              <span class="kicker" style="color:#9aa0a6;margin-bottom:2px;">TAP BLOCKS TO TEST SELECTION</span>
+
+              <div class="ocr-block selected" data-text="https://textlens.deeptanil.in">
+                https://textlens.deeptanil.in
+              </div>
+              <div class="ocr-block" data-text="Order #TL-4092 · Pickup ready at 18:30">
+                Order #TL-4092 · Pickup ready at 18:30
+              </div>
+              <div class="ocr-block" data-text="+91 98765 43210">
+                +91 98765 43210
+              </div>
+              <div class="ocr-block" data-text="Zero AccessibilityService. Banking safe.">
+                Zero AccessibilityService. Banking safe.
+              </div>
+            </div>
+
+            <div class="floating-copy-bar" id="demoFloatingBar">
+              <span class="floating-preview" id="demoSelectedText">https://textlens.deeptanil.in</span>
+              <button class="floating-btn floating-btn-outline" id="demoEntityBtn" type="button">OPEN</button>
+              <button class="floating-btn floating-btn-primary" id="demoCopyBtn" type="button">Copy</button>
+              <button class="floating-btn floating-btn-outline" id="demoClearBtn" type="button" aria-label="Clear">X</button>
+            </div>
+
+            <div class="assistant-sheet">
+              <div class="sheet-top">
+                <span class="sheet-status">Tap or drag over text to select (4 items)</span>
+                <button class="granularity-pill" id="demoGranularity" type="button">LINE</button>
+              </div>
+              <div class="sheet-chips">
+                <button class="sheet-chip active" type="button">Select text</button>
+                <button class="sheet-chip" id="demoCopyAllBtn" type="button">Copy all</button>
+                <button class="sheet-chip" type="button">Search</button>
+                <button class="sheet-chip" type="button">Ask Gemini</button>
+              </div>
+            </div>
+            <div class="glow-bar"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Architecture -->
+    <section class="section" id="features">
+      <div class="container">
+        <span class="kicker">01 — ARCHITECTURE</span>
+        <h2 class="section-title">Built to stay out of your way.</h2>
+        <p class="section-sub">
+          Minimal monochrome settings interface paired with the familiar classic Assistant capture overlay.
+        </p>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <span class="card-index">01</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l7 3v5.5c0 4.4-3 8.1-7 9.5-4-1.4-7-5.1-7-9.5V6l7-3z"/>
+              </svg>
+            </div>
+            <h3 class="card-title">Banking &amp; UPI Safe</h3>
+            <p class="card-body">
+              Never declares <code>BIND_ACCESSIBILITY_SERVICE</code>. Payment, banking, and enterprise apps will never ask you to disable it.
+            </p>
+            <span class="tag">Zero Accessibility</span>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-index">02</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 7h16M4 12h13M4 17h9"/>
+              </svg>
+            </div>
+            <h3 class="card-title">Dual Offline Extraction</h3>
+            <p class="card-body">
+              Merges native <code>AssistStructure</code> nodes with downscaled offline Google ML Kit OCR to grab text from images, WebViews, and Flutter apps.
+            </p>
+            <span class="tag">Line / Word Toggle</span>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-index">03</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>
+              </svg>
+            </div>
+            <h3 class="card-title">Smart Actions + Gemini</h3>
+            <p class="card-body">
+              Detects URLs, emails, and phone numbers for 1-tap <strong>OPEN</strong> / <strong>MAIL</strong> / <strong>CALL</strong>, or sends the captured screen + selected text straight to Gemini.
+            </p>
+            <span class="tag">Entity Detection</span>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-index">04</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/>
+              </svg>
+            </div>
+            <h3 class="card-title">GitHub Auto-Updater</h3>
+            <p class="card-body">
+              Checks GitHub Releases daily, caches the signed APK locally with Download / Install states, and automatically cleans up obsolete cached APKs.
+            </p>
+            <span class="tag">Beta Opt-In</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Triggers -->
+    <section class="section" id="triggers">
+      <div class="container">
+        <span class="kicker">02 — TRIGGERS</span>
+        <h2 class="section-title">Keep Gemini as your assistant — or replace it.</h2>
+        <p class="section-sub">
+          Use whichever trigger fits your workflow. Every path runs on demand with zero background polling.
+        </p>
+
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-head">
+              <span class="card-index">TRIGGER 01</span>
+            </div>
+            <h3 class="card-title">Quick Settings Tile</h3>
+            <p class="card-body">
+              Keep Gemini on your power/corner gesture. Swipe down Quick Settings and tap <strong>TextLens</strong> to collapse the shade and capture the visible screen (or grab your latest screenshot).
+            </p>
+            <span class="tag">Keep Gemini Default</span>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-index">TRIGGER 02</span>
+            </div>
+            <h3 class="card-title">Home Screen Widget</h3>
+            <p class="card-body">
+              Pin the minimal monochrome <strong>TextLens</strong> widget to your home screen. On Android 14+, tapping it opens the system app picker so you can choose the exact app to capture.
+            </p>
+            <span class="tag">App Picker</span>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-index">TRIGGER 03</span>
+            </div>
+            <h3 class="card-title">Default Assistant &amp; Share</h3>
+            <p class="card-body">
+              Set TextLens as your Default Digital Assistant for instant 1-gesture capture, or tap <strong>Share → TextLens</strong> from any Android screenshot preview bar.
+            </p>
+            <span class="tag">1-Gesture / Share</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Comparison -->
+    <section class="section" id="compare">
+      <div class="container">
+        <span class="kicker">03 — COMPARISON</span>
+        <h2 class="section-title">How TextLens compares.</h2>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th>TextLens</th>
+                <th>Accessibility Grabbers</th>
+                <th>Gemini Overlay Only</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Banking / UPI Apps Allow It</td>
+                <td><strong>Yes (No AccessibilityService)</strong></td>
+                <td>Often blocked</td>
+                <td>Yes</td>
+              </tr>
+              <tr>
+                <td>Instant Tap / Drag Text Selection</td>
+                <td><strong>Yes (Offline)</strong></td>
+                <td>Yes</td>
+                <td>Requires prompting</td>
+              </tr>
+              <tr>
+                <td>Works Without Replacing Gemini</td>
+                <td><strong>Yes (Tile / Widget / Share)</strong></td>
+                <td>Yes</td>
+                <td>N/A</td>
+              </tr>
+              <tr>
+                <td>Idle Battery Drain</td>
+                <td><strong>~0% (On-demand)</strong></td>
+                <td>Background service</td>
+                <td>~0%</td>
+              </tr>
+              <tr>
+                <td>Root / Shizuku Required</td>
+                <td><strong>No</strong></td>
+                <td>Sometimes</td>
+                <td>No</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Downloads & OEM Tips -->
+    <section class="section" id="download">
+      <div class="container">
+        <span class="kicker">04 — DOWNLOAD</span>
+        <h2 class="section-title">Get the signed APK.</h2>
+        <p class="section-sub">
+          Standalone, R8-minified, signed Android APK (Android 8.0+ / arm64-v8a &amp; armeabi-v7a).
+        </p>
+
+        <div class="release-box">
+          <div>
+            <div class="kicker" id="latestVersionTitle">LATEST RELEASE v1.4.0</div>
+            <div class="card-body" id="latestVersionMeta" style="margin-top:4px;">
+              Signed APK · Direct from GitHub Releases
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;">
+              <input type="checkbox" id="includeBetaToggle" />
+              <span>Include -beta</span>
+            </label>
+            <a class="btn btn-primary" id="latestDownloadBtn" href="https://github.com/Deeptanil/TextLens/releases/latest" target="_blank" rel="noopener">
+              Download APK
+            </a>
+          </div>
+        </div>
+
+        <div class="release-list" id="releaseList">
+          <div class="release-row">
+            <span class="kicker">Loading releases from GitHub...</span>
+          </div>
+        </div>
+
+        <div class="oem-grid">
+          <div class="card">
+            <span class="kicker">SAMSUNG (ONE UI)</span>
+            <h3 class="card-title" style="margin-top:8px;">Battery Unrestricted</h3>
+            <p class="card-body">
+              Settings → Apps → TextLens → Battery → set to <strong>Unrestricted</strong> so Android never delays Assistant or Quick Tile launches.
+            </p>
+          </div>
+          <div class="card">
+            <span class="kicker">XIAOMI / HYPEROS</span>
+            <h3 class="card-title" style="margin-top:8px;">Autostart &amp; Pop-up</h3>
+            <p class="card-body">
+              Settings → Apps → TextLens → enable <strong>Autostart</strong> and Other permissions → <strong>Display pop-up windows while running in the background</strong>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>TEXTLENS · OPEN-SOURCE ANDROID UTILITY</span>
+      <div style="display:flex;gap:16px;">
+        <a href="https://github.com/Deeptanil/TextLens" target="_blank" rel="noopener">GITHUB</a>
+        <a href="https://github.com/Deeptanil/TextLens/releases" target="_blank" rel="noopener">RELEASES</a>
+        <a href="https://deeptanil.in" target="_blank" rel="noopener">DEEPTANIL.IN</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
