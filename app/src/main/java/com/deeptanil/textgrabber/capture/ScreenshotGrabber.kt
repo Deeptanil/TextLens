@@ -19,8 +19,8 @@ data class GrabbedScreenshot(
 
 object ScreenshotGrabber {
 
-    private const val MAX_AGE_SEC = 180L // 3 minutes
-    private const val MAX_AGE_MS = 180_000L
+    private const val MAX_AGE_SEC = 30L // 30 seconds
+    private const val MAX_AGE_MS = 30_000L
 
     fun requiredPermission(): String =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

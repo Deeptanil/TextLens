@@ -126,7 +126,7 @@ class ScreenCaptureActivity : ComponentActivity() {
                 ScreenshotGrabber.hasLimitedMediaPermission(this@ScreenCaptureActivity) ->
                     "Photos access is limited. Set Photos to Allow All in Settings."
                 else ->
-                    "No recent screenshot found. Take a screenshot first or switch Quick Tile to Capture mode."
+                    "No recent screenshot (<30s) found in gallery or clipboard."
             }
             handleFailure(msg)
         }
