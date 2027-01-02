@@ -21,6 +21,9 @@ import kotlinx.coroutines.withContext
 
 class ScreenCaptureActivity : ComponentActivity() {
 
+    private var handled = false
+    private var waitingForFocusInScreenshotMode = false
+
     private val projectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -44,40 +47,11 @@ class ScreenCaptureActivity : ComponentActivity() {
         lifecycleScope.launch {
             val settings = UserPreferencesRepository(applicationContext).getSettings()
             if (!forceCapture && settings.tileMode == TileCaptureMode.SCREENSHOT) {
-                if (!ScreenshotGrabber.hasMediaPermission(this@ScreenCaptureActivity)) {
-                    Toast.makeText(
-                        this@ScreenCaptureActivity,
-                        "Allow Photos/Media access in TextLens to read screenshots",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    startActivity(
-                        Intent(this@ScreenCaptureActivity, MainActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                    finish()
-                    return@launch
+                waitingForFocusInScreenshotMode = true
+                if (hasWindowFocus()) {
+                    runScreenshotGrab()
                 }
-
-                val grabbed = withContext(Dispatchers.IO) {
-                    ScreenshotGrabber.grabLatestScreenshot(this@ScreenCaptureActivity)
-                }
-                if (grabbed != null) {
-                    CaptureHolder.set(grabbed.bitmap, grabbed.mediaUri)
-                    startActivity(
-                        Intent(this@ScreenCaptureActivity, TextOverlayActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
-                    )
-                    finish()
-                    return@launch
-                } else {
-                    Toast.makeText(
-                        this@ScreenCaptureActivity,
-                        "No screenshot found. Take a screenshot first or switch to Capture mode.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    finish()
-                    return@launch
-                }
+                return@launch
             }
 
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -92,6 +66,68 @@ class ScreenCaptureActivity : ComponentActivity() {
                 manager.createScreenCaptureIntent()
             }
             projectionLauncher.launch(captureIntent)
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && waitingForFocusInScreenshotMode && !handled) {
+            runScreenshotGrab()
+        }
+    }
+
+    private fun runScreenshotGrab() {
+        if (handled) return
+        handled = true
+
+        lifecycleScope.launch {
+            // 1. Check clipboard first (handles SnapFade and copied images without gallery permission)
+            val fromClipboard = withContext(Dispatchers.IO) {
+                ScreenshotGrabber.grabFromClipboard(this@ScreenCaptureActivity)
+            }
+            if (fromClipboard != null) {
+                CaptureHolder.set(fromClipboard.bitmap, fromClipboard.mediaUri)
+                startActivity(
+                    Intent(this@ScreenCaptureActivity, TextOverlayActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                )
+                finish()
+                return@launch
+            }
+
+            // 2. Otherwise fall back to MediaStore gallery screenshots
+            if (!ScreenshotGrabber.hasMediaPermission(this@ScreenCaptureActivity)) {
+                Toast.makeText(
+                    this@ScreenCaptureActivity,
+                    "Allow Photos/Media access in TextLens or copy a screenshot first.",
+                    Toast.LENGTH_LONG
+                ).show()
+                startActivity(
+                    Intent(this@ScreenCaptureActivity, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                finish()
+                return@launch
+            }
+
+            val grabbed = withContext(Dispatchers.IO) {
+                ScreenshotGrabber.grabLatestScreenshot(this@ScreenCaptureActivity)
+            }
+            if (grabbed != null) {
+                CaptureHolder.set(grabbed.bitmap, grabbed.mediaUri)
+                startActivity(
+                    Intent(this@ScreenCaptureActivity, TextOverlayActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                )
+                finish()
+            } else {
+                Toast.makeText(
+                    this@ScreenCaptureActivity,
+                    "No screenshot found in clipboard or gallery.",
+                    Toast.LENGTH_LONG
+                ).show()
+                finish()
+            }
         }
     }
 

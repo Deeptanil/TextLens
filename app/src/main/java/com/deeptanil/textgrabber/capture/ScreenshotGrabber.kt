@@ -1,6 +1,7 @@
 package com.deeptanil.textgrabber.capture
 
 import android.Manifest
+import android.content.ClipboardManager
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
@@ -13,7 +14,7 @@ import androidx.core.content.ContextCompat
 
 data class GrabbedScreenshot(
     val bitmap: Bitmap,
-    val mediaUri: Uri
+    val mediaUri: Uri?
 )
 
 object ScreenshotGrabber {
@@ -38,6 +39,22 @@ object ScreenshotGrabber {
         return false
     }
 
+    fun grabFromClipboard(context: Context): GrabbedScreenshot? {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            ?: return null
+        val clip = cm.primaryClip ?: return null
+        if (clip.itemCount <= 0) return null
+
+        val item = clip.getItemAt(0)
+        val uri = item.uri ?: return null
+        val mime = context.contentResolver.getType(uri)
+        val isImage = mime == null || mime.startsWith("image/", ignoreCase = true)
+        if (!isImage) return null
+
+        val bmp = loadFromUri(context, uri) ?: return null
+        return GrabbedScreenshot(bmp, mediaUri = null)
+    }
+
     fun grabLatestScreenshot(context: Context): GrabbedScreenshot? {
         if (!hasMediaPermission(context)) return null
 
@@ -56,12 +73,18 @@ object ScreenshotGrabber {
             pathColumn
         )
 
+        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        } else {
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
+
         val sortOrder = "${MediaStore.Images.Media.DATE_MODIFIED} DESC, ${MediaStore.Images.Media.DATE_ADDED} DESC"
         val nowSec = System.currentTimeMillis() / 1000L
         var recentFallbackUri: Uri? = null
 
         context.contentResolver.query(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            collection,
             projection,
             null,
             null,
@@ -78,7 +101,7 @@ object ScreenshotGrabber {
             while (cursor.moveToNext() && inspected < 30) {
                 inspected++
                 val id = cursor.getLong(idCol)
-                val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+                val uri = ContentUris.withAppendedId(collection, id)
 
                 val name = cursor.getString(nameCol) ?: ""
                 val bucket = cursor.getString(bucketCol) ?: ""
