@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deeptanil.textgrabber.ArrowPathText
 import com.deeptanil.textgrabber.assistant.TextExtractor
 import com.deeptanil.textgrabber.data.OcrScript
 import com.deeptanil.textgrabber.ui.icons.AppIcons
@@ -167,7 +168,7 @@ fun SetupScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
+                        ArrowPathText(
                             text = "Blocked by Restricted Settings? Open App Info -> 3-dot menu -> Allow restricted settings.",
                             style = MaterialTheme.typography.bodySmall,
                             color = mono.muted,

@@ -45,6 +45,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -72,6 +74,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1166,12 +1172,59 @@ private fun InfoRow(icon: ImageVector, text: String) {
                 .size(14.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))
-        Text(
+        ArrowPathText(
             text = text,
             style = MaterialTheme.typography.bodySmall,
             color = mono.muted
         )
     }
+}
+
+@Composable
+fun ArrowPathText(
+    text: String,
+    style: TextStyle,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier
+) {
+    if (!text.contains(" -> ")) {
+        Text(text = text, style = style, color = color, modifier = modifier)
+        return
+    }
+    val parts = text.split(" -> ")
+    val annotated = buildAnnotatedString {
+        parts.forEachIndexed { index, part ->
+            append(part)
+            if (index < parts.lastIndex) {
+                append(" ")
+                appendInlineContent("arrow", " -> ")
+                append(" ")
+            }
+        }
+    }
+    val inlineContent = mapOf(
+        "arrow" to InlineTextContent(
+            Placeholder(
+                width = 12.sp,
+                height = 12.sp,
+                placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+            )
+        ) {
+            Icon(
+                imageVector = AppIcons.ArrowRight,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    )
+    Text(
+        text = annotated,
+        inlineContent = inlineContent,
+        style = style,
+        color = color,
+        modifier = modifier
+    )
 }
 
 private fun readSetupStatus(context: Context): SetupStatus {
