@@ -26,9 +26,28 @@ enum class TileCaptureMode {
     SCREENSHOT
 }
 
+enum class ThemePreference(val label: String) {
+    SYSTEM("SYSTEM"),
+    DARK("DARK"),
+    LIGHT("LIGHT")
+}
+
+enum class OcrScript(val label: String, val description: String) {
+    AUTO("AUTO", "Auto-detect from device languages"),
+    LATIN("LATIN", "English & Latin scripts"),
+    DEVANAGARI("DEVANAGARI", "Hindi, Marathi, Nepali, Sanskrit"),
+    CHINESE("CHINESE", "Chinese (Simplified & Traditional)"),
+    JAPANESE("JAPANESE", "Japanese (Kanji, Hiragana, Katakana)"),
+    KOREAN("KOREAN", "Korean (Hangul)")
+}
+
 data class AppSettings(
     val autoStartSelectText: Boolean = true,
     val autoDismissAfterCopy: Boolean = true,
+    val preserveLineBreaks: Boolean = true,
+    val hapticFeedbackEnabled: Boolean = true,
+    val themePreference: ThemePreference = ThemePreference.SYSTEM,
+    val ocrScript: OcrScript = OcrScript.AUTO,
     val extractionMode: ExtractionMode = ExtractionMode.MERGE,
     val tileMode: TileCaptureMode = TileCaptureMode.CAPTURE,
     val deleteScreenshotAfterGrab: Boolean = true,
@@ -49,6 +68,10 @@ class UserPreferencesRepository(private val context: Context) {
     private object Keys {
         val AUTO_START_SELECT_TEXT = booleanPreferencesKey("auto_start_select_text")
         val AUTO_DISMISS_AFTER_COPY = booleanPreferencesKey("auto_dismiss_after_copy")
+        val PRESERVE_LINE_BREAKS = booleanPreferencesKey("preserve_line_breaks")
+        val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
+        val THEME_PREFERENCE = stringPreferencesKey("theme_preference")
+        val OCR_SCRIPT = stringPreferencesKey("ocr_script")
         val EXTRACTION_MODE = stringPreferencesKey("extraction_mode")
         val TILE_MODE = stringPreferencesKey("tile_mode")
         val DELETE_SCREENSHOT_AFTER_GRAB = booleanPreferencesKey("delete_screenshot_after_grab")
@@ -72,10 +95,20 @@ class UserPreferencesRepository(private val context: Context) {
         val granularityName = prefs[Keys.SELECTION_GRANULARITY]
         val granularity = SelectionGranularity.entries.firstOrNull { it.name == granularityName }
             ?: SelectionGranularity.PARAGRAPH
+        val themeName = prefs[Keys.THEME_PREFERENCE]
+        val themePreference = ThemePreference.entries.firstOrNull { it.name == themeName }
+            ?: ThemePreference.SYSTEM
+        val ocrScriptName = prefs[Keys.OCR_SCRIPT]
+        val ocrScript = OcrScript.entries.firstOrNull { it.name == ocrScriptName }
+            ?: OcrScript.AUTO
 
         AppSettings(
             autoStartSelectText = prefs[Keys.AUTO_START_SELECT_TEXT] ?: true,
             autoDismissAfterCopy = prefs[Keys.AUTO_DISMISS_AFTER_COPY] ?: true,
+            preserveLineBreaks = prefs[Keys.PRESERVE_LINE_BREAKS] ?: true,
+            hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true,
+            themePreference = themePreference,
+            ocrScript = ocrScript,
             extractionMode = mode,
             tileMode = tileMode,
             deleteScreenshotAfterGrab = prefs[Keys.DELETE_SCREENSHOT_AFTER_GRAB] ?: true,
@@ -100,6 +133,22 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setAutoDismissAfterCopy(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AUTO_DISMISS_AFTER_COPY] = enabled }
+    }
+
+    suspend fun setPreserveLineBreaks(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PRESERVE_LINE_BREAKS] = enabled }
+    }
+
+    suspend fun setHapticFeedbackEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.HAPTIC_FEEDBACK_ENABLED] = enabled }
+    }
+
+    suspend fun setThemePreference(preference: ThemePreference) {
+        context.dataStore.edit { it[Keys.THEME_PREFERENCE] = preference.name }
+    }
+
+    suspend fun setOcrScript(script: OcrScript) {
+        context.dataStore.edit { it[Keys.OCR_SCRIPT] = script.name }
     }
 
     suspend fun setExtractionMode(mode: ExtractionMode) {

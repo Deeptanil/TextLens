@@ -3,6 +3,8 @@ package com.deeptanil.textgrabber.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +34,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deeptanil.textgrabber.assistant.TextExtractor
+import com.deeptanil.textgrabber.data.OcrScript
 import com.deeptanil.textgrabber.ui.icons.AppIcons
 import com.deeptanil.textgrabber.ui.theme.LocalMonoPalette
 
@@ -43,9 +47,12 @@ data class SetupStatus(
     val instantCaptureGranted: Boolean = false
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SetupScreen(
     status: SetupStatus,
+    ocrScript: OcrScript,
+    onSelectOcrScript: (OcrScript) -> Unit,
     onOpenAssistantSettings: () -> Unit,
     onRequestNotifications: () -> Unit,
     onOpenInstallPermission: () -> Unit,
@@ -160,6 +167,97 @@ fun SetupScreen(
                 actionLabel = if (status.isDefaultAssistant) "CHANGE" else "SET DEFAULT",
                 onAction = onOpenAssistantSettings
             )
+
+            HorizontalDivider(color = mono.border)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "06",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 1.2.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = mono.muted
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Icon(
+                            imageVector = AppIcons.TextLines,
+                            contentDescription = null,
+                            tint = mono.fg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "OCR Language Script",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = mono.fg
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(3.dp),
+                        color = mono.fg
+                    ) {
+                        Text(
+                            text = ocrScript.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                letterSpacing = 0.8.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = mono.bg,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = if (ocrScript == OcrScript.AUTO) {
+                        "Auto-detected from device: ${TextExtractor.describeAutoDetectedScript()}. Change below if you scan another script."
+                    } else {
+                        "${ocrScript.description}. Auto-detect is available anytime."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = mono.muted
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OcrScript.entries.forEach { script ->
+                        val selected = script == ocrScript
+                        OutlinedButton(
+                            onClick = { onSelectOcrScript(script) },
+                            shape = sharp,
+                            border = BorderStroke(1.dp, if (selected) mono.fg else mono.border),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (selected) mono.fg else mono.bg,
+                                contentColor = if (selected) mono.bg else mono.fg
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) {
+                            Text(
+                                text = script.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    letterSpacing = 0.6.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                        }
+                    }
+                }
+            }
 
             HorizontalDivider(color = mono.border)
 

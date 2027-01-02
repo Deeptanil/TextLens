@@ -182,7 +182,7 @@ object AppUpdater {
             prefs.setCachedApk(version, finalName)
             prefs.setAvailableUpdate(null, null)
             if (notify && settings.updateNotificationsEnabled) {
-                UpdateNotifier.showReadyToInstall(context, version)
+                UpdateNotifier.showReadyToInstall(context, version, finalFile)
                 prefs.setLastNotifiedVersion(version)
             } else {
                 UpdateNotifier.cancelDownloading(context)
@@ -212,7 +212,7 @@ object AppUpdater {
             is UpdateCheckOutcome.ReadyToInstall -> {
                 val settings = prefs.getSettings()
                 if (settings.updateNotificationsEnabled && settings.lastNotifiedVersion != check.version) {
-                    UpdateNotifier.showReadyToInstall(context, check.version)
+                    UpdateNotifier.showReadyToInstall(context, check.version, check.apkFile)
                     prefs.setLastNotifiedVersion(check.version)
                 }
                 UpdateResult.ReadyToInstall(check.version, check.apkFile)
@@ -334,18 +334,14 @@ object AppUpdater {
         }
     }
 
-    fun launchApkInstall(context: Context, apkFile: File) {
-        if (!apkFile.exists()) return
-
+    fun buildInstallIntent(context: Context, apkFile: File): Intent {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !context.packageManager.canRequestPackageInstalls()
         ) {
-            val settingsIntent = Intent(
+            return Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${context.packageName}")
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(settingsIntent)
-            return
         }
 
         val apkUri = FileProvider.getUriForFile(
@@ -353,11 +349,15 @@ object AppUpdater {
             "${context.packageName}.fileprovider",
             apkFile
         )
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+        return Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(apkUri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(installIntent)
+    }
+
+    fun launchApkInstall(context: Context, apkFile: File) {
+        if (!apkFile.exists()) return
+        context.startActivity(buildInstallIntent(context, apkFile))
     }
 }

@@ -3,12 +3,22 @@ package com.deeptanil.textgrabber.assistant
 import android.app.assist.AssistStructure
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.LocaleList
 import android.view.View
 import com.deeptanil.textgrabber.data.ExtractionMode
+import com.deeptanil.textgrabber.data.OcrScript
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
+import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
+import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.tasks.await
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -18,6 +28,12 @@ enum class SelectionGranularity {
     LINE,
     WORD
 }
+
+data class DetectedQrCode(
+    val rawValue: String,
+    val displayValue: String,
+    val isUrl: Boolean
+)
 
 data class ExtractedTextBlock(
     val id: Int,
@@ -35,8 +51,66 @@ object TextExtractor {
 
     private const val MAX_OCR_DIMENSION = 1440
 
-    private val recognizer by lazy {
+    private val latinRecognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    }
+    private val devanagariRecognizer by lazy {
+        TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
+    }
+    private val chineseRecognizer by lazy {
+        TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
+    }
+    private val japaneseRecognizer by lazy {
+        TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
+    }
+    private val koreanRecognizer by lazy {
+        TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
+    }
+    private val barcodeScanner by lazy {
+        BarcodeScanning.getClient()
+    }
+
+    fun resolveAutoScript(): OcrScript {
+        val locales = LocaleList.getDefault()
+        for (i in 0 until locales.size()) {
+            val script = mapLocaleToScript(locales[i])
+            if (script != OcrScript.LATIN) return script
+        }
+        return mapLocaleToScript(Locale.getDefault())
+    }
+
+    fun describeAutoDetectedScript(): String {
+        val detected = resolveAutoScript()
+        val langName = Locale.getDefault().displayLanguage.ifBlank { "English" }
+        return "$langName (${detected.label})"
+    }
+
+    private fun mapLocaleToScript(locale: Locale?): OcrScript {
+        if (locale == null) return OcrScript.LATIN
+        val lang = locale.language.lowercase(Locale.ROOT)
+        val script = locale.script.lowercase(Locale.ROOT)
+        return when {
+            lang in setOf("hi", "mr", "ne", "sa", "kok", "mai", "bho") || script == "deva" ->
+                OcrScript.DEVANAGARI
+            lang == "zh" || script in setOf("hans", "hant") ->
+                OcrScript.CHINESE
+            lang == "ja" || script == "jpan" ->
+                OcrScript.JAPANESE
+            lang == "ko" || script == "kore" ->
+                OcrScript.KOREAN
+            else -> OcrScript.LATIN
+        }
+    }
+
+    private fun recognizerFor(script: OcrScript): TextRecognizer {
+        val effective = if (script == OcrScript.AUTO) resolveAutoScript() else script
+        return when (effective) {
+            OcrScript.DEVANAGARI -> devanagariRecognizer
+            OcrScript.CHINESE -> chineseRecognizer
+            OcrScript.JAPANESE -> japaneseRecognizer
+            OcrScript.KOREAN -> koreanRecognizer
+            OcrScript.AUTO, OcrScript.LATIN -> latinRecognizer
+        }
     }
 
     fun extractFromAssistStructure(structure: AssistStructure?): List<ExtractedTextBlock> {
@@ -99,7 +173,8 @@ object TextExtractor {
 
     suspend fun extractFromBitmap(
         bitmap: Bitmap,
-        granularity: SelectionGranularity = SelectionGranularity.LINE
+        granularity: SelectionGranularity = SelectionGranularity.LINE,
+        ocrScript: OcrScript = OcrScript.AUTO
     ): List<ExtractedTextBlock> {
         val maxDim = max(bitmap.width, bitmap.height)
         val scale = if (maxDim > MAX_OCR_DIMENSION) {
@@ -118,7 +193,7 @@ object TextExtractor {
 
         return try {
             val image = InputImage.fromBitmap(scaledBitmap, 0)
-            val visionText = recognizer.process(image).await()
+            val visionText = recognizerFor(ocrScript).process(image).await()
             val invScale = 1f / scale
             val blocks = mutableListOf<ExtractedTextBlock>()
             var nextId = 10_000
@@ -177,6 +252,21 @@ object TextExtractor {
                 scaledBitmap.recycle()
             }
         }
+    }
+
+    suspend fun extractQrCodes(bitmap: Bitmap): List<DetectedQrCode> {
+        return runCatching {
+            val image = InputImage.fromBitmap(bitmap, 0)
+            val barcodes = barcodeScanner.process(image).await()
+            barcodes.mapNotNull { barcode ->
+                val raw = barcode.rawValue?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val display = barcode.displayValue?.trim()?.takeIf { it.isNotEmpty() } ?: raw
+                val isUrl = barcode.valueType == Barcode.TYPE_URL ||
+                    raw.startsWith("http://", ignoreCase = true) ||
+                    raw.startsWith("https://", ignoreCase = true)
+                DetectedQrCode(rawValue = raw, displayValue = display, isUrl = isUrl)
+            }.distinctBy { it.rawValue }
+        }.getOrDefault(emptyList())
     }
 
     private fun scaleRect(rect: Rect, invScale: Float): Rect {

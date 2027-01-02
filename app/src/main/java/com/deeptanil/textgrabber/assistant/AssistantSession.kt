@@ -33,6 +33,7 @@ import com.deeptanil.textgrabber.data.AppSettings
 import com.deeptanil.textgrabber.data.UserPreferencesRepository
 import com.deeptanil.textgrabber.ui.AssistantOverlayScreen
 import com.deeptanil.textgrabber.ui.theme.TextGrabberTheme
+import com.deeptanil.textgrabber.ui.theme.resolveDarkTheme
 import com.deeptanil.textgrabber.updater.UpdateScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,9 +51,11 @@ data class OverlayUiState(
     val isSecureScreen: Boolean = false,
     val isScanning: Boolean = true,
     val blocks: List<ExtractedTextBlock> = emptyList(),
+    val qrCodes: List<DetectedQrCode> = emptyList(),
     val selectTextMode: Boolean = true,
     val granularity: SelectionGranularity = SelectionGranularity.PARAGRAPH,
     val selectedIds: Set<Int> = emptySet(),
+    val hapticFeedbackEnabled: Boolean = true,
     val copiedBannerVisible: Boolean = false
 )
 
@@ -94,7 +97,7 @@ class AssistantSession(context: Context) :
             attachTreeOwners(this)
             setContent {
                 val state by uiState.collectAsState()
-                TextGrabberTheme {
+                TextGrabberTheme(darkTheme = resolveDarkTheme(currentSettings.themePreference)) {
                     AssistantOverlayScreen(
                         state = state,
                         onToggleSelectMode = {
@@ -121,11 +124,18 @@ class AssistantSession(context: Context) :
                         onClearSelection = {
                             uiState.update { it.copy(selectedIds = emptySet()) }
                         },
+                        onSelectAll = {
+                            uiState.update { current ->
+                                current.copy(selectedIds = current.blocks.map { it.id }.toSet())
+                            }
+                        },
                         onCopySelected = { copySelectedText() },
                         onShareSelected = { shareSelectedText() },
                         onOpenEntity = { entity -> openEntity(entity) },
+                        onQrAction = { qr -> handleQrCode(qr) },
                         onCopyAll = { copyAllText() },
                         onSearch = { searchSelectedOrAll() },
+                        onTranslate = { translateSelectedOrAll() },
                         onAskGemini = { askGemini() },
                         onDismiss = { finish() }
                     )
@@ -156,6 +166,7 @@ class AssistantSession(context: Context) :
             uiState.value = OverlayUiState(
                 selectTextMode = true,
                 granularity = currentSettings.selectionGranularity,
+                hapticFeedbackEnabled = currentSettings.hapticFeedbackEnabled,
                 isScanning = true
             )
         }
@@ -240,10 +251,16 @@ class AssistantSession(context: Context) :
         extractionJob = sessionScope.launch {
             val extracted = runCatching {
                 withContext(Dispatchers.Default) {
-                    TextExtractor.extractFromBitmap(screenshot, granularity)
+                    TextExtractor.extractFromBitmap(screenshot, granularity, currentSettings.ocrScript)
+                }
+            }.getOrDefault(emptyList())
+            val qrs = runCatching {
+                withContext(Dispatchers.Default) {
+                    TextExtractor.extractQrCodes(screenshot)
                 }
             }.getOrDefault(emptyList())
             ocrBlocks = extracted
+            uiState.update { it.copy(qrCodes = qrs) }
             recomputeMergedBlocks(stillScanning = false)
         }
     }
@@ -264,10 +281,14 @@ class AssistantSession(context: Context) :
 
     private fun getSelectedText(): String {
         val state = uiState.value
-        val separator = when (state.granularity) {
-            SelectionGranularity.WORD -> " "
-            SelectionGranularity.LINE -> "\n"
-            SelectionGranularity.PARAGRAPH -> "\n\n"
+        val separator = if (!currentSettings.preserveLineBreaks) {
+            " "
+        } else {
+            when (state.granularity) {
+                SelectionGranularity.WORD -> " "
+                SelectionGranularity.LINE -> "\n"
+                SelectionGranularity.PARAGRAPH -> "\n\n"
+            }
         }
         return state.blocks
             .filter { it.id in state.selectedIds }
@@ -277,10 +298,14 @@ class AssistantSession(context: Context) :
 
     private fun getAllText(): String {
         val state = uiState.value
-        val separator = when (state.granularity) {
-            SelectionGranularity.WORD -> " "
-            SelectionGranularity.LINE -> "\n"
-            SelectionGranularity.PARAGRAPH -> "\n\n"
+        val separator = if (!currentSettings.preserveLineBreaks) {
+            " "
+        } else {
+            when (state.granularity) {
+                SelectionGranularity.WORD -> " "
+                SelectionGranularity.LINE -> "\n"
+                SelectionGranularity.PARAGRAPH -> "\n\n"
+            }
         }
         return state.blocks
             .joinToString(separator = separator) { it.text }
@@ -365,6 +390,40 @@ class AssistantSession(context: Context) :
             runCatching { context.startActivity(browserIntent) }
         }
         finish()
+    }
+
+    private fun translateSelectedOrAll() {
+        val text = getSelectedText().ifEmpty { getAllText() }
+        if (text.isEmpty()) return
+        val translateAppIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            setPackage("com.google.android.apps.translate")
+            putExtra(Intent.EXTRA_TEXT, text)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val launched = runCatching {
+            context.startActivity(translateAppIntent)
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            val webIntent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://translate.google.com/?sl=auto&text=${Uri.encode(text)}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(webIntent) }
+        }
+        finish()
+    }
+
+    private fun handleQrCode(qr: com.deeptanil.textgrabber.assistant.DetectedQrCode) {
+        if (qr.isUrl) {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(qr.rawValue))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+            finish()
+        } else {
+            copyToClipboard(qr.rawValue)
+        }
     }
 
     private fun askGemini() {

@@ -63,13 +63,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deeptanil.textgrabber.assistant.DetectedEntity
+import com.deeptanil.textgrabber.assistant.DetectedQrCode
 import com.deeptanil.textgrabber.assistant.EntityDetector
 import com.deeptanil.textgrabber.assistant.ExtractedTextBlock
 import com.deeptanil.textgrabber.assistant.OverlayUiState
@@ -87,14 +90,18 @@ fun AssistantOverlayScreen(
     onToggleBlock: (Int) -> Unit,
     onSelectBlocks: (Set<Int>) -> Unit,
     onClearSelection: () -> Unit,
+    onSelectAll: () -> Unit,
     onCopySelected: () -> Unit,
     onShareSelected: () -> Unit,
     onOpenEntity: (DetectedEntity) -> Unit,
+    onQrAction: (DetectedQrCode) -> Unit,
     onCopyAll: () -> Unit,
     onSearch: () -> Unit,
+    onTranslate: () -> Unit,
     onAskGemini: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     val selectedTextPreview = remember(state.blocks, state.selectedIds) {
         state.blocks
             .filter { it.id in state.selectedIds }
@@ -132,8 +139,18 @@ fun AssistantOverlayScreen(
             blocks = state.blocks,
             selectedIds = state.selectedIds,
             selectTextMode = state.selectTextMode,
-            onToggleBlock = onToggleBlock,
-            onSelectBlocks = onSelectBlocks,
+            onToggleBlock = { id ->
+                if (state.hapticFeedbackEnabled) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onToggleBlock(id)
+            },
+            onSelectBlocks = { ids ->
+                if (state.hapticFeedbackEnabled && ids.any { it !in state.selectedIds }) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onSelectBlocks(ids)
+            },
             onTapEmpty = {
                 if (state.selectedIds.isNotEmpty()) {
                     onClearSelection()
@@ -260,6 +277,20 @@ fun AssistantOverlayScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Copy")
+                        }
+
+                        if (state.selectedIds.size < state.blocks.size) {
+                            IconButton(
+                                onClick = onSelectAll,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.SelectAll,
+                                    contentDescription = "Select all",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
 
                         IconButton(
@@ -426,6 +457,36 @@ fun AssistantOverlayScreen(
                                     )
                                 }
                             )
+
+                            AssistChip(
+                                onClick = onTranslate,
+                                enabled = state.blocks.isNotEmpty(),
+                                label = { Text("Translate") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = AppIcons.Link,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            )
+
+                            state.qrCodes.firstOrNull()?.let { qr ->
+                                AssistChip(
+                                    onClick = { onQrAction(qr) },
+                                    label = {
+                                        Text(if (qr.isUrl) "QR: Open" else "QR: Copy")
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (qr.isUrl) AppIcons.Link else AppIcons.Copy,
+                                            contentDescription = null,
+                                            tint = GoogleBrandColors.Green,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                )
+                            }
 
                             AssistChip(
                                 onClick = onAskGemini,

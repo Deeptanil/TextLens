@@ -67,15 +67,22 @@ object UpdateNotifier {
         NotificationManagerCompat.from(context).cancel(DOWNLOADING_ID)
     }
 
-    fun showReadyToInstall(context: Context, version: String) {
+    fun showReadyToInstall(context: Context, version: String, apkFile: java.io.File? = null) {
         // Dismiss the downloading notification before posting the ready notification
         cancelDownloading(context)
         if (!canPostNotifications(context)) return
         ensureChannel(context)
 
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_INSTALL_APK, true)
+        val resolvedApk = apkFile?.takeIf { it.exists() }
+            ?: AppUpdater.getCachedApkFile(context, "TextLens-v$version.apk")
+
+        val intent = if (resolvedApk != null) {
+            AppUpdater.buildInstallIntent(context, resolvedApk)
+        } else {
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_INSTALL_APK, true)
+            }
         }
         val pendingIntent = PendingIntent.getActivity(
             context,

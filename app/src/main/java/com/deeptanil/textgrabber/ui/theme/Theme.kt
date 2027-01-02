@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.deeptanil.textgrabber.data.ThemePreference
 
 object GoogleBrandColors {
     val Blue = Color(0xFF4285F4)
@@ -77,6 +78,15 @@ private val DarkColors = darkColorScheme(
     outline = DarkMonoPalette.border,
     outlineVariant = DarkMonoPalette.border
 )
+
+@Composable
+fun resolveDarkTheme(preference: ThemePreference): Boolean {
+    return when (preference) {
+        ThemePreference.SYSTEM -> isSystemInDarkTheme()
+        ThemePreference.DARK -> true
+        ThemePreference.LIGHT -> false
+    }
+}
 
 @Composable
 fun TextGrabberTheme(

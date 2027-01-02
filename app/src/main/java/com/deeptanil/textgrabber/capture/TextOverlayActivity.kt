@@ -28,6 +28,7 @@ import com.deeptanil.textgrabber.data.AppSettings
 import com.deeptanil.textgrabber.data.UserPreferencesRepository
 import com.deeptanil.textgrabber.ui.AssistantOverlayScreen
 import com.deeptanil.textgrabber.ui.theme.TextGrabberTheme
+import com.deeptanil.textgrabber.ui.theme.resolveDarkTheme
 import com.deeptanil.textgrabber.updater.UpdateScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,14 +73,15 @@ class TextOverlayActivity : ComponentActivity() {
                 isSecureScreen = false,
                 isScanning = true,
                 selectTextMode = true,
-                granularity = currentSettings.selectionGranularity
+                granularity = currentSettings.selectionGranularity,
+                hapticFeedbackEnabled = currentSettings.hapticFeedbackEnabled
             )
             runOcr(bitmap, currentSettings.selectionGranularity)
         }
 
         setContent {
             val state by uiState.collectAsState()
-            TextGrabberTheme {
+            TextGrabberTheme(darkTheme = resolveDarkTheme(currentSettings.themePreference)) {
                 AssistantOverlayScreen(
                     state = state,
                     onToggleSelectMode = {
@@ -106,11 +108,18 @@ class TextOverlayActivity : ComponentActivity() {
                     onClearSelection = {
                         uiState.update { it.copy(selectedIds = emptySet()) }
                     },
+                    onSelectAll = {
+                        uiState.update { current ->
+                            current.copy(selectedIds = current.blocks.map { it.id }.toSet())
+                        }
+                    },
                     onCopySelected = { copySelectedText() },
                     onShareSelected = { shareSelectedText() },
                     onOpenEntity = { openEntity(it) },
+                    onQrAction = { handleQrCode(it) },
                     onCopyAll = { copyAllText() },
                     onSearch = { searchSelectedOrAll() },
+                    onTranslate = { translateSelectedOrAll() },
                     onAskGemini = { askGemini() },
                     onDismiss = { finishAndMaybeDelete() }
                 )
@@ -157,20 +166,29 @@ class TextOverlayActivity : ComponentActivity() {
         extractionJob = lifecycleScope.launch {
             val blocks = runCatching {
                 withContext(Dispatchers.Default) {
-                    TextExtractor.extractFromBitmap(bitmap, granularity)
+                    TextExtractor.extractFromBitmap(bitmap, granularity, currentSettings.ocrScript)
+                }
+            }.getOrDefault(emptyList())
+            val qrs = runCatching {
+                withContext(Dispatchers.Default) {
+                    TextExtractor.extractQrCodes(bitmap)
                 }
             }.getOrDefault(emptyList())
             val indexed = blocks.mapIndexed { index, block -> block.copy(id = index) }
-            uiState.update { it.copy(blocks = indexed, isScanning = false) }
+            uiState.update { it.copy(blocks = indexed, qrCodes = qrs, isScanning = false) }
         }
     }
 
     private fun getSelectedText(): String {
         val state = uiState.value
-        val sep = when (state.granularity) {
-            SelectionGranularity.WORD -> " "
-            SelectionGranularity.LINE -> "\n"
-            SelectionGranularity.PARAGRAPH -> "\n\n"
+        val sep = if (!currentSettings.preserveLineBreaks) {
+            " "
+        } else {
+            when (state.granularity) {
+                SelectionGranularity.WORD -> " "
+                SelectionGranularity.LINE -> "\n"
+                SelectionGranularity.PARAGRAPH -> "\n\n"
+            }
         }
         return state.blocks
             .filter { it.id in state.selectedIds }
@@ -180,10 +198,14 @@ class TextOverlayActivity : ComponentActivity() {
 
     private fun getAllText(): String {
         val state = uiState.value
-        val sep = when (state.granularity) {
-            SelectionGranularity.WORD -> " "
-            SelectionGranularity.LINE -> "\n"
-            SelectionGranularity.PARAGRAPH -> "\n\n"
+        val sep = if (!currentSettings.preserveLineBreaks) {
+            " "
+        } else {
+            when (state.granularity) {
+                SelectionGranularity.WORD -> " "
+                SelectionGranularity.LINE -> "\n"
+                SelectionGranularity.PARAGRAPH -> "\n\n"
+            }
         }
         return state.blocks.joinToString(separator = sep) { it.text }.trim()
     }
@@ -249,6 +271,34 @@ class TextOverlayActivity : ComponentActivity() {
             runCatching { startActivity(browserIntent) }
         }
         finish()
+    }
+
+    private fun translateSelectedOrAll() {
+        val text = getSelectedText().ifEmpty { getAllText() }
+        if (text.isEmpty()) return
+        val translateIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            setPackage("com.google.android.apps.translate")
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        val launched = runCatching { startActivity(translateIntent); true }.getOrDefault(false)
+        if (!launched) {
+            val webIntent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://translate.google.com/?sl=auto&text=${Uri.encode(text)}")
+            )
+            runCatching { startActivity(webIntent) }
+        }
+        finish()
+    }
+
+    private fun handleQrCode(qr: com.deeptanil.textgrabber.assistant.DetectedQrCode) {
+        if (qr.isUrl) {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(qr.rawValue))) }
+            finish()
+        } else {
+            copyToClipboard(qr.rawValue)
+        }
     }
 
     private fun askGemini() {

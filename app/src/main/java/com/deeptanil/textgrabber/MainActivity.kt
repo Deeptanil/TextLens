@@ -31,6 +31,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -76,10 +78,14 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.deeptanil.textgrabber.assistant.SelectionGranularity
+import com.deeptanil.textgrabber.assistant.TextExtractor
 import com.deeptanil.textgrabber.capture.ScreenCaptureActivity
 import com.deeptanil.textgrabber.capture.TextGrabTileService
 import com.deeptanil.textgrabber.capture.TextLensWidgetProvider
 import com.deeptanil.textgrabber.data.AppSettings
+import com.deeptanil.textgrabber.data.OcrScript
+import com.deeptanil.textgrabber.data.ThemePreference
 import com.deeptanil.textgrabber.data.UserPreferencesRepository
 import com.deeptanil.textgrabber.ui.MonochromePermissionDialog
 import com.deeptanil.textgrabber.ui.PermissionDialogRequest
@@ -88,6 +94,7 @@ import com.deeptanil.textgrabber.ui.SetupStatus
 import com.deeptanil.textgrabber.ui.icons.AppIcons
 import com.deeptanil.textgrabber.ui.theme.LocalMonoPalette
 import com.deeptanil.textgrabber.ui.theme.TextGrabberTheme
+import com.deeptanil.textgrabber.ui.theme.resolveDarkTheme
 import com.deeptanil.textgrabber.updater.AppUpdater
 import com.deeptanil.textgrabber.updater.DownloadState
 import com.deeptanil.textgrabber.updater.SemVer
@@ -111,9 +118,7 @@ class MainActivity : ComponentActivity() {
         handleInstallIntent(intent)
 
         setContent {
-            TextGrabberTheme {
-                TextLensRoot(prefsRepo = prefsRepo)
-            }
+            TextLensRoot(prefsRepo = prefsRepo)
         }
     }
 
@@ -169,11 +174,14 @@ private fun TextLensRoot(prefsRepo: UserPreferencesRepository) {
 
     val currentSettings = settings ?: return
 
-    val showSetup = !currentSettings.onboardingCompleted || showSetupManually
-    if (showSetup) {
-        SetupScreen(
-            status = setupStatus,
-            onOpenAssistantSettings = { openAssistantSettings(context) },
+    TextGrabberTheme(darkTheme = resolveDarkTheme(currentSettings.themePreference)) {
+        val showSetup = !currentSettings.onboardingCompleted || showSetupManually
+        if (showSetup) {
+            SetupScreen(
+                status = setupStatus,
+                ocrScript = currentSettings.ocrScript,
+                onSelectOcrScript = { script -> scope.launch { prefsRepo.setOcrScript(script) } },
+                onOpenAssistantSettings = { openAssistantSettings(context) },
             onRequestNotifications = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -202,6 +210,7 @@ private fun TextLensRoot(prefsRepo: UserPreferencesRepository) {
                 }
             }
         )
+    }
     }
 
     permissionDialog?.let { req ->
@@ -569,6 +578,64 @@ private fun MainDashboardScreen(
                 subtitle = "Close the overlay right after copying",
                 checked = settings.autoDismissAfterCopy,
                 onCheckedChange = { scope.launch { prefsRepo.setAutoDismissAfterCopy(it) } }
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            MonoSwitchRow(
+                title = "Preserve line breaks",
+                subtitle = "Keep line breaks when copying multiple lines",
+                checked = settings.preserveLineBreaks,
+                onCheckedChange = { scope.launch { prefsRepo.setPreserveLineBreaks(it) } }
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            MonoSwitchRow(
+                title = "Haptic feedback",
+                subtitle = "Vibrate lightly when selecting text",
+                checked = settings.hapticFeedbackEnabled,
+                onCheckedChange = { scope.launch { prefsRepo.setHapticFeedbackEnabled(it) } }
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            MonoOptionSelector(
+                title = "Default selection",
+                subtitle = "Granularity used when opening the overlay",
+                options = SelectionGranularity.entries.map {
+                    it to when (it) {
+                        SelectionGranularity.PARAGRAPH -> "PARA"
+                        SelectionGranularity.LINE -> "LINE"
+                        SelectionGranularity.WORD -> "WORD"
+                    }
+                },
+                selected = settings.selectionGranularity,
+                onSelect = { scope.launch { prefsRepo.setSelectionGranularity(it) } }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            MonoOptionSelector(
+                title = "OCR script",
+                subtitle = if (settings.ocrScript == OcrScript.AUTO) {
+                    "Auto-detected: ${TextExtractor.describeAutoDetectedScript()}"
+                } else {
+                    settings.ocrScript.description
+                },
+                options = OcrScript.entries.map { it to it.label },
+                selected = settings.ocrScript,
+                onSelect = { scope.launch { prefsRepo.setOcrScript(it) } }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            MonoOptionSelector(
+                title = "Theme",
+                subtitle = "App and overlay appearance",
+                options = ThemePreference.entries.map { it to it.label },
+                selected = settings.themePreference,
+                onSelect = { scope.launch { prefsRepo.setThemePreference(it) } }
             )
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -1034,6 +1101,64 @@ private fun MonoSwitchRow(
                 uncheckedBorderColor = mono.border
             )
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> MonoOptionSelector(
+    title: String,
+    subtitle: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit
+) {
+    val mono = LocalMonoPalette.current
+    val sharp = RoundedCornerShape(4.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = mono.fg
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = mono.muted
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            options.forEach { (value, label) ->
+                val isSelected = value == selected
+                OutlinedButton(
+                    onClick = { onSelect(value) },
+                    shape = sharp,
+                    border = BorderStroke(1.dp, if (isSelected) mono.fg else mono.border),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isSelected) mono.fg else mono.bg,
+                        contentColor = if (isSelected) mono.bg else mono.fg
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.height(30.dp)
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = 0.6.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                }
+            }
+        }
     }
 }
 

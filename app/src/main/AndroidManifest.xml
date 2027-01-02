@@ -10,6 +10,7 @@
     <queries>
         <package android:name="com.google.android.apps.bard" />
         <package android:name="com.google.android.googlequicksearchbox" />
+        <package android:name="com.google.android.apps.translate" />
         <intent>
             <action android:name="android.intent.action.WEB_SEARCH" />
         </intent>
