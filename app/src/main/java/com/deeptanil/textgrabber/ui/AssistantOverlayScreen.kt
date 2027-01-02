@@ -315,9 +315,9 @@ fun AssistantOverlayScreen(
                             state.blocks.isEmpty() ->
                                 "No text detected on screen"
                             state.selectTextMode ->
-                                "Tap or drag over text to select (${state.blocks.size} items)"
+                                "Tap or drag over text to select"
                             else ->
-                                "${state.blocks.size} text items ready"
+                                "Screen text ready"
                         }
 
                         Row(
