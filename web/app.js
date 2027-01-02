@@ -36,6 +36,12 @@
   const clearBtn = document.getElementById("demoClearBtn");
   const toastEl = document.getElementById("demoToast");
   const granularityBtn = document.getElementById("demoGranularity");
+  const translateBtn = document.getElementById("demoTranslateBtn");
+  const translatePill = document.getElementById("demoTranslatePill");
+  const translateClose = document.getElementById("demoTranslateClose");
+  const qrBlock = document.getElementById("demoQrBlock");
+  let translateOn = false;
+  let selectedQr = null;
 
   function detectEntity(text) {
     if (/https?:\/\/|textlens\.deeptanil\.in/i.test(text)) return "OPEN";
@@ -45,9 +51,21 @@
   }
 
   function updateDemoSelection() {
-    const selected = blocks.filter((b) => b.classList.contains("selected"));
-    const joined = selected.map((b) => b.dataset.text || "").join(" ").trim();
     if (!floatingBar || !floatingText || !entityBtn) return;
+
+    if (selectedQr) {
+      floatingBar.style.display = "flex";
+      floatingText.textContent = selectedQr;
+      entityBtn.style.display = "inline-flex";
+      entityBtn.textContent = "OPEN";
+      return;
+    }
+
+    const selected = blocks.filter((b) => b.classList.contains("selected"));
+    const joined = selected
+      .map((b) => (translateOn ? b.dataset.translated : b.dataset.text) || "")
+      .join(" ")
+      .trim();
 
     if (selected.length === 0) {
       floatingBar.style.display = "none";
@@ -67,10 +85,39 @@
 
   blocks.forEach((b) => {
     b.addEventListener("click", () => {
+      selectedQr = null;
+      if (qrBlock) qrBlock.classList.remove("selected");
       b.classList.toggle("selected");
       updateDemoSelection();
     });
   });
+
+  if (qrBlock) {
+    qrBlock.addEventListener("click", () => {
+      blocks.forEach((b) => b.classList.remove("selected"));
+      const isAlready = qrBlock.classList.toggle("selected");
+      selectedQr = isAlready ? qrBlock.dataset.qr : null;
+      updateDemoSelection();
+    });
+  }
+
+  function setTranslateMode(enabled) {
+    translateOn = enabled;
+    if (translateBtn) translateBtn.classList.toggle("active-translate", enabled);
+    if (translatePill) translatePill.style.display = enabled ? "inline-flex" : "none";
+    blocks.forEach((b) => {
+      b.classList.toggle("translated", enabled);
+      b.textContent = (enabled ? b.dataset.translated : b.dataset.text) || "";
+    });
+    updateDemoSelection();
+  }
+
+  if (translateBtn) {
+    translateBtn.addEventListener("click", () => setTranslateMode(!translateOn));
+  }
+  if (translateClose) {
+    translateClose.addEventListener("click", () => setTranslateMode(false));
+  }
 
   function showToast(msg) {
     if (!toastEl) return;
@@ -87,6 +134,8 @@
   }
   if (clearBtn) {
     clearBtn.addEventListener("click", () => {
+      selectedQr = null;
+      if (qrBlock) qrBlock.classList.remove("selected");
       blocks.forEach((b) => b.classList.remove("selected"));
       updateDemoSelection();
     });

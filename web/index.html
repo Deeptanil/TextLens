@@ -240,19 +240,26 @@
 
             <div class="phone-screen">
               <div class="demo-toast" id="demoToast">Copied</div>
-              <span class="kicker" style="color:#9aa0a6;margin-bottom:2px;">TAP BLOCKS TO TEST SELECTION</span>
+              <div class="demo-translate-pill" id="demoTranslatePill" style="display:none;">
+                <span>Auto (Hindi)</span>
+                <span aria-hidden="true">→</span>
+                <strong style="color:#8ab4f8;">English</strong>
+                <button class="demo-pill-close" id="demoTranslateClose" type="button" aria-label="Close translate">×</button>
+              </div>
 
-              <div class="ocr-block selected" data-text="https://textlens.deeptanil.in">
+              <span class="kicker" style="color:#9aa0a6;margin-bottom:2px;">TAP BLOCKS, QR, OR TRANSLATE</span>
+
+              <div class="ocr-block selected" data-text="https://textlens.deeptanil.in" data-translated="https://textlens.deeptanil.in">
                 https://textlens.deeptanil.in
               </div>
-              <div class="ocr-block" data-text="Order #TL-4092 · Pickup ready at 18:30">
-                Order #TL-4092 · Pickup ready at 18:30
+              <div class="ocr-block" data-text="ऑर्डर #TL-4092 · 18:30 पर पिकअप के लिए तैयार" data-translated="Order #TL-4092 · Ready for pickup at 18:30">
+                ऑर्डर #TL-4092 · 18:30 पर पिकअप के लिए तैयार
               </div>
-              <div class="ocr-block" data-text="+91 98765 43210">
+              <div class="ocr-block" data-text="+91 98765 43210" data-translated="+91 98765 43210">
                 +91 98765 43210
               </div>
-              <div class="ocr-block" data-text="Zero AccessibilityService. Banking safe.">
-                Zero AccessibilityService. Banking safe.
+              <div class="qr-block" id="demoQrBlock" data-qr="https://textlens.deeptanil.in/releases">
+                QR · textlens.deeptanil.in/releases
               </div>
             </div>
 
@@ -260,19 +267,29 @@
               <span class="floating-preview" id="demoSelectedText">https://textlens.deeptanil.in</span>
               <button class="floating-btn floating-btn-outline" id="demoEntityBtn" type="button">OPEN</button>
               <button class="floating-btn floating-btn-primary" id="demoCopyBtn" type="button">Copy</button>
-              <button class="floating-btn floating-btn-outline" id="demoClearBtn" type="button" aria-label="Clear">X</button>
+              <button class="floating-btn floating-btn-outline" id="demoClearBtn" type="button" aria-label="Clear">×</button>
             </div>
 
             <div class="assistant-sheet">
+              <div class="sheet-ambient-glow" aria-hidden="true"></div>
               <div class="sheet-top">
-                <span class="sheet-status">Tap or drag over text to select</span>
+                <span class="sheet-status-wrap">
+                  <svg class="assistant-dots" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="7" cy="9" r="5" fill="currentColor"/>
+                    <circle cx="16.5" cy="13.5" r="2.6" fill="currentColor"/>
+                    <circle cx="16.5" cy="19.5" r="3" fill="currentColor"/>
+                    <circle cx="20.8" cy="8.5" r="1.4" fill="currentColor"/>
+                  </svg>
+                  <span class="sheet-status">Tap or drag text to select</span>
+                </span>
                 <button class="granularity-pill" id="demoGranularity" type="button">PARA</button>
               </div>
               <div class="sheet-chips">
-                <button class="sheet-chip active" type="button">Select text</button>
+                <button class="sheet-chip active" id="demoSelectBtn" type="button">Select</button>
                 <button class="sheet-chip" id="demoCopyAllBtn" type="button">Copy all</button>
-                <button class="sheet-chip" type="button">Search</button>
-                <button class="sheet-chip" type="button">Ask Gemini</button>
+                <button class="sheet-chip" id="demoSearchBtn" type="button">Search</button>
+                <button class="sheet-chip" id="demoTranslateBtn" type="button">Translate</button>
+                <button class="sheet-chip" id="demoGeminiBtn" type="button">Ask Gemini</button>
               </div>
             </div>
             <div class="glow-bar"></div>
