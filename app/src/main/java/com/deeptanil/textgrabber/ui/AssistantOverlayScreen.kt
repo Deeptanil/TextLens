@@ -20,9 +20,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -138,77 +139,93 @@ fun AssistantOverlayScreen(
         EntityDetector.detect(selectedTextPreview)
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.45f))
     ) {
-        state.screenshot?.let { bitmap ->
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier.fillMaxSize()
-            )
+        val viewportWidth = maxWidth
+        val viewportHeight = maxHeight
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Color.Black.copy(alpha = if (state.selectTextMode) 0.16f else 0.28f)
+                    .width(viewportWidth)
+                    .height(viewportHeight)
+            ) {
+                state.screenshot?.let { bitmap ->
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier.fillMaxSize()
                     )
-            )
-        }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Color.Black.copy(alpha = if (state.selectTextMode) 0.16f else 0.28f)
+                            )
+                    )
+                }
 
-        TextSelectionCanvas(
-            screenshot = state.screenshot,
-            blocks = state.blocks,
-            qrCodes = state.qrCodes,
-            selectedQrCode = state.selectedQrCode,
-            selectedIds = state.selectedIds,
-            selectTextMode = state.selectTextMode,
-            showTextBoxes = !(state.translateMode && state.translatedTexts.isNotEmpty()),
-            onToggleBlock = { id ->
-                if (state.hapticFeedbackEnabled) {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                onToggleBlock(id)
-            },
-            onSelectBlocks = { ids ->
-                if (state.hapticFeedbackEnabled && ids.any { it !in state.selectedIds }) {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                onSelectBlocks(ids)
-            },
-            onSelectQrCode = { qr ->
-                if (state.hapticFeedbackEnabled) {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                onSelectQrCode(qr)
-            },
-            onTapEmpty = {
-                if (state.selectedIds.isNotEmpty() || state.selectedQrCode != null) {
-                    onClearSelection()
-                } else {
-                    onDismiss()
+                TextSelectionCanvas(
+                    screenshot = state.screenshot,
+                    blocks = state.blocks,
+                    qrCodes = state.qrCodes,
+                    selectedQrCode = state.selectedQrCode,
+                    selectedIds = state.selectedIds,
+                    selectTextMode = state.selectTextMode,
+                    showTextBoxes = !(state.translateMode && state.translatedTexts.isNotEmpty()),
+                    onToggleBlock = { id ->
+                        if (state.hapticFeedbackEnabled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        onToggleBlock(id)
+                    },
+                    onSelectBlocks = { ids ->
+                        if (state.hapticFeedbackEnabled && ids.any { it !in state.selectedIds }) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        onSelectBlocks(ids)
+                    },
+                    onSelectQrCode = { qr ->
+                        if (state.hapticFeedbackEnabled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        onSelectQrCode(qr)
+                    },
+                    onTapEmpty = {
+                        if (state.selectedIds.isNotEmpty() || state.selectedQrCode != null) {
+                            onClearSelection()
+                        }
+                    }
+                )
+
+                if (state.translateMode && state.translatedTexts.isNotEmpty()) {
+                    InPlaceTranslationOverlay(
+                        screenshot = state.screenshot,
+                        blocks = state.blocks,
+                        translatedTexts = state.translatedTexts,
+                        selectedIds = state.selectedIds,
+                        sheetBg = sheetBg,
+                        sheetFg = sheetFg,
+                        onToggleBlock = { id ->
+                            if (state.hapticFeedbackEnabled) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onToggleBlock(id)
+                        }
+                    )
                 }
             }
-        )
 
-        if (state.translateMode && state.translatedTexts.isNotEmpty()) {
-            InPlaceTranslationOverlay(
-                screenshot = state.screenshot,
-                blocks = state.blocks,
-                translatedTexts = state.translatedTexts,
-                selectedIds = state.selectedIds,
-                sheetBg = sheetBg,
-                sheetFg = sheetFg,
-                onToggleBlock = { id ->
-                    if (state.hapticFeedbackEnabled) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                    onToggleBlock(id)
-                }
-            )
+            // Extra scroll space so the bottom of the screenshot can scroll above the Assistant sheet
+            Spacer(modifier = Modifier.height(240.dp))
         }
 
         // Top Translate Language Pill (Google Lens / Circle-to-Search style)
@@ -779,7 +796,7 @@ private fun TextSelectionCanvas(
             }
             .pointerInput(blocks, selectTextMode, screenshot) {
                 if (!selectTextMode) return@pointerInput
-                detectDragGestures(
+                detectDragGesturesAfterLongPress(
                     onDragStart = { start ->
                         dragStart = start
                         dragCurrent = start
@@ -787,8 +804,8 @@ private fun TextSelectionCanvas(
                     onDrag = { change, _ ->
                         change.consume()
                         dragCurrent = change.position
-                        val start = dragStart ?: return@detectDragGestures
-                        val end = dragCurrent ?: return@detectDragGestures
+                        val start = dragStart ?: return@detectDragGesturesAfterLongPress
+                        val end = dragCurrent ?: return@detectDragGesturesAfterLongPress
                         val dragRect = Rect(
                             left = min(start.x, end.x),
                             top = min(start.y, end.y),
