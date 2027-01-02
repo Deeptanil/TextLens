@@ -66,7 +66,7 @@ class TextOverlayActivity : ComponentActivity() {
                 screenshot = bitmap,
                 isSecureScreen = false,
                 isScanning = true,
-                selectTextMode = currentSettings.autoStartSelectText
+                selectTextMode = true
             )
             runOcr(bitmap, SelectionGranularity.LINE)
         }

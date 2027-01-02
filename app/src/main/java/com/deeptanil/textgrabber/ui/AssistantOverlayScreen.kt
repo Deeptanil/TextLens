@@ -309,7 +309,7 @@ fun AssistantOverlayScreen(
                     ) {
                         val statusText = when {
                             state.isSecureScreen && state.blocks.isEmpty() ->
-                                "Protected screen — screenshot unavailable"
+                                "Protected screen. Screenshot unavailable."
                             state.isScanning && state.blocks.isEmpty() ->
                                 "Scanning screen text..."
                             state.blocks.isEmpty() ->

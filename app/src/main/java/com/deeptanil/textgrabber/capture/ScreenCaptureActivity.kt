@@ -72,7 +72,7 @@ class ScreenCaptureActivity : ComponentActivity() {
                 } else {
                     Toast.makeText(
                         this@ScreenCaptureActivity,
-                        "No recent screenshot found — take a screenshot first or switch to Capture mode",
+                        "No screenshot found. Take a screenshot first or switch to Capture mode.",
                         Toast.LENGTH_LONG
                     ).show()
                     finish()

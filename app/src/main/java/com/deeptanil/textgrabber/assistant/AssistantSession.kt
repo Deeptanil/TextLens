@@ -154,7 +154,7 @@ class AssistantSession(context: Context) :
         sessionScope.launch {
             currentSettings = prefsRepo.getSettings()
             uiState.value = OverlayUiState(
-                selectTextMode = currentSettings.autoStartSelectText,
+                selectTextMode = true,
                 isScanning = true
             )
             UpdateScheduler.triggerIfDue(context.applicationContext)
@@ -251,7 +251,7 @@ class AssistantSession(context: Context) :
         val merged = TextExtractor.mergeBlocks(
             ocrBlocks = ocrBlocks,
             assistBlocks = assistBlocks,
-            mode = currentSettings.extractionMode
+            mode = com.deeptanil.textgrabber.data.ExtractionMode.MERGE
         )
         uiState.update {
             it.copy(

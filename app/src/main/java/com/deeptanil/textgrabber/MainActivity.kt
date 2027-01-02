@@ -77,7 +77,6 @@ import com.deeptanil.textgrabber.capture.ScreenshotGrabber
 import com.deeptanil.textgrabber.capture.TextGrabTileService
 import com.deeptanil.textgrabber.capture.TextLensWidgetProvider
 import com.deeptanil.textgrabber.data.AppSettings
-import com.deeptanil.textgrabber.data.ExtractionMode
 import com.deeptanil.textgrabber.data.TileCaptureMode
 import com.deeptanil.textgrabber.data.UserPreferencesRepository
 import com.deeptanil.textgrabber.ui.MonochromePermissionDialog
@@ -558,61 +557,11 @@ private fun MainDashboardScreen(
             SectionLabel("BEHAVIOR")
 
             MonoSwitchRow(
-                title = "Auto-select on open",
-                subtitle = "Start immediately with text boxes highlighted",
-                checked = settings.autoStartSelectText,
-                onCheckedChange = { scope.launch { prefsRepo.setAutoStartSelectText(it) } }
-            )
-
-            MonoSwitchRow(
                 title = "Auto-dismiss after copy",
                 subtitle = "Close the overlay right after copying",
                 checked = settings.autoDismissAfterCopy,
                 onCheckedChange = { scope.launch { prefsRepo.setAutoDismissAfterCopy(it) } }
             )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = "TEXT SOURCE",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    letterSpacing = 1.2.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                color = mono.muted
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                listOf(
-                    ExtractionMode.MERGE to "MERGE",
-                    ExtractionMode.OCR_ONLY to "OCR",
-                    ExtractionMode.ASSIST_ONLY to "NATIVE"
-                ).forEach { (mode, label) ->
-                    val selected = settings.extractionMode == mode
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(36.dp)
-                            .background(if (selected) mono.fg else mono.bg, sharp)
-                            .border(1.dp, if (selected) mono.fg else mono.border, sharp)
-                            .clickable { scope.launch { prefsRepo.setExtractionMode(mode) } },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                letterSpacing = 0.9.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = if (selected) mono.bg else mono.fg
-                        )
-                    }
-                }
-            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
