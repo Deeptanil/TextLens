@@ -83,11 +83,10 @@ class ScreenCaptureActivity : ComponentActivity() {
         handled = true
 
         lifecycleScope.launch {
-            // Wait for Quick Settings shade to finish collapsing before reading clipboard
-            delay(220L)
+            // Check clipboard immediately on focus, and retry once after shade collapse
             var clipUri = ScreenshotGrabber.peekClipboardImageUri(this@ScreenCaptureActivity)
             if (clipUri == null) {
-                delay(200L)
+                delay(250L)
                 clipUri = ScreenshotGrabber.peekClipboardImageUri(this@ScreenCaptureActivity)
             }
 

@@ -19,6 +19,8 @@ data class GrabbedScreenshot(
 
 object ScreenshotGrabber {
 
+    private const val MAX_SCREENSHOT_AGE_SEC = 300L // 5 minutes
+
     fun requiredPermission(): String =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             Manifest.permission.READ_MEDIA_IMAGES
@@ -81,12 +83,13 @@ object ScreenshotGrabber {
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         }
 
+        val minTs = (System.currentTimeMillis() / 1000L) - MAX_SCREENSHOT_AGE_SEC
         val sortOrder = "${MediaStore.Images.Media.DATE_MODIFIED} DESC, ${MediaStore.Images.Media.DATE_ADDED} DESC"
 
-        // 1. Direct SQL filter for Screenshots folder or filename across ALL images
-        val selection = "${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} LIKE ? OR " +
-            "$pathColumn LIKE ? OR ${MediaStore.Images.Media.DISPLAY_NAME} LIKE ?"
-        val args = arrayOf("%Screenshot%", "%Screenshot%", "%Screenshot%")
+        // 1. Recent screenshots (last 5 minutes) in Screenshots folder or filename
+        val selection = "(${MediaStore.Images.Media.DATE_MODIFIED} >= ? OR ${MediaStore.Images.Media.DATE_ADDED} >= ?) AND " +
+            "(${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} LIKE ? OR $pathColumn LIKE ? OR ${MediaStore.Images.Media.DISPLAY_NAME} LIKE ?)"
+        val args = arrayOf(minTs.toString(), minTs.toString(), "%Screenshot%", "%Screenshot%", "%Screenshot%")
 
         runCatching {
             context.contentResolver.query(
@@ -109,27 +112,21 @@ object ScreenshotGrabber {
             }
         }
 
-        // 2. Fallback: newest image saved in the last 180 seconds (in case folder name is localized)
-        val nowSec = System.currentTimeMillis() / 1000L
+        // 2. Fallback: newest image saved in the last 3 minutes (for localized screenshot folders)
+        val fallbackMinTs = (System.currentTimeMillis() / 1000L) - 180L
         runCatching {
             context.contentResolver.query(
                 collection,
                 projection,
-                null,
-                null,
+                "${MediaStore.Images.Media.DATE_MODIFIED} >= ? OR ${MediaStore.Images.Media.DATE_ADDED} >= ?",
+                arrayOf(fallbackMinTs.toString(), fallbackMinTs.toString()),
                 sortOrder
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndex(MediaStore.Images.Media._ID)
-                val modCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_MODIFIED)
-                val addCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_ADDED)
                 if (idCol >= 0 && cursor.moveToFirst()) {
-                    val mod = if (modCol >= 0) cursor.getLong(modCol) else 0L
-                    val add = if (addCol >= 0) cursor.getLong(addCol) else 0L
-                    if (nowSec - maxOf(mod, add) <= 180L) {
-                        val uri = ContentUris.withAppendedId(collection, cursor.getLong(idCol))
-                        val bmp = loadFromUri(context, uri)
-                        if (bmp != null) return GrabbedScreenshot(bmp, uri)
-                    }
+                    val uri = ContentUris.withAppendedId(collection, cursor.getLong(idCol))
+                    val bmp = loadFromUri(context, uri)
+                    if (bmp != null) return GrabbedScreenshot(bmp, uri)
                 }
             }
         }
