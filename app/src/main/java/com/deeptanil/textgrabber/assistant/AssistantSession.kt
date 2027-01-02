@@ -34,7 +34,6 @@ import com.deeptanil.textgrabber.data.UserPreferencesRepository
 import com.deeptanil.textgrabber.ui.AssistantOverlayScreen
 import com.deeptanil.textgrabber.ui.theme.TextGrabberTheme
 import com.deeptanil.textgrabber.ui.theme.resolveDarkTheme
-import com.google.mlkit.nl.translate.TranslateLanguage
 import com.deeptanil.textgrabber.updater.UpdateScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,7 +62,7 @@ data class OverlayUiState(
     val isTranslating: Boolean = false,
     val translateSourceCode: String? = null,
     val translateSourceLabel: String = "Auto",
-    val translateTargetCode: String = TranslateLanguage.ENGLISH,
+    val translateTargetCode: String = "en",
     val translatedTexts: Map<Int, String> = emptyMap(),
     val translateError: String? = null
 )
@@ -176,6 +175,7 @@ class AssistantSession(context: Context) :
                 selectTextMode = true,
                 granularity = currentSettings.selectionGranularity,
                 hapticFeedbackEnabled = currentSettings.hapticFeedbackEnabled,
+                translateTargetCode = currentSettings.translateTargetCode,
                 isScanning = true
             )
         }
@@ -430,6 +430,7 @@ class AssistantSession(context: Context) :
 
     private fun setTranslateTarget(targetCode: String) {
         uiState.update { it.copy(translateTargetCode = targetCode, translateError = null) }
+        sessionScope.launch { prefsRepo.setTranslateTargetCode(targetCode) }
         if (uiState.value.translateMode) {
             runTranslation(uiState.value.translateSourceCode, targetCode)
         }

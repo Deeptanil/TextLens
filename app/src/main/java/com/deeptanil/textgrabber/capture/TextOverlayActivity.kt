@@ -76,7 +76,8 @@ class TextOverlayActivity : ComponentActivity() {
                 isScanning = true,
                 selectTextMode = true,
                 granularity = currentSettings.selectionGranularity,
-                hapticFeedbackEnabled = currentSettings.hapticFeedbackEnabled
+                hapticFeedbackEnabled = currentSettings.hapticFeedbackEnabled,
+                translateTargetCode = currentSettings.translateTargetCode
             )
             runOcr(bitmap, currentSettings.selectionGranularity)
         }
@@ -304,6 +305,7 @@ class TextOverlayActivity : ComponentActivity() {
 
     private fun setTranslateTarget(targetCode: String) {
         uiState.update { it.copy(translateTargetCode = targetCode, translateError = null) }
+        lifecycleScope.launch { prefsRepo.setTranslateTargetCode(targetCode) }
         if (uiState.value.translateMode) {
             runTranslation(uiState.value.translateSourceCode, targetCode)
         }

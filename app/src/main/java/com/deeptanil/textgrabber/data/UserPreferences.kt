@@ -48,6 +48,7 @@ data class AppSettings(
     val hapticFeedbackEnabled: Boolean = true,
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val ocrScript: OcrScript = OcrScript.AUTO,
+    val translateTargetCode: String = "en",
     val extractionMode: ExtractionMode = ExtractionMode.MERGE,
     val tileMode: TileCaptureMode = TileCaptureMode.CAPTURE,
     val deleteScreenshotAfterGrab: Boolean = true,
@@ -72,6 +73,7 @@ class UserPreferencesRepository(private val context: Context) {
         val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
         val THEME_PREFERENCE = stringPreferencesKey("theme_preference")
         val OCR_SCRIPT = stringPreferencesKey("ocr_script")
+        val TRANSLATE_TARGET_CODE = stringPreferencesKey("translate_target_code")
         val EXTRACTION_MODE = stringPreferencesKey("extraction_mode")
         val TILE_MODE = stringPreferencesKey("tile_mode")
         val DELETE_SCREENSHOT_AFTER_GRAB = booleanPreferencesKey("delete_screenshot_after_grab")
@@ -109,6 +111,7 @@ class UserPreferencesRepository(private val context: Context) {
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true,
             themePreference = themePreference,
             ocrScript = ocrScript,
+            translateTargetCode = prefs[Keys.TRANSLATE_TARGET_CODE] ?: "en",
             extractionMode = mode,
             tileMode = tileMode,
             deleteScreenshotAfterGrab = prefs[Keys.DELETE_SCREENSHOT_AFTER_GRAB] ?: true,
@@ -149,6 +152,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setOcrScript(script: OcrScript) {
         context.dataStore.edit { it[Keys.OCR_SCRIPT] = script.name }
+    }
+
+    suspend fun setTranslateTargetCode(code: String) {
+        context.dataStore.edit { it[Keys.TRANSLATE_TARGET_CODE] = code }
     }
 
     suspend fun setExtractionMode(mode: ExtractionMode) {

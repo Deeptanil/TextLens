@@ -64,6 +64,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1260,6 +1262,15 @@ private fun TranslateLanguagePill(
             exit = fadeOut() + shrinkVertically()
         ) {
             val isSource = activePicker == "source"
+            var langQuery by remember(activePicker) { mutableStateOf("") }
+            val filteredLangs = remember(langQuery) {
+                val q = langQuery.trim().lowercase()
+                if (q.isEmpty()) ScreenTranslator.targetLanguages
+                else ScreenTranslator.targetLanguages.filter {
+                    it.label.lowercase().contains(q) || it.code.lowercase().contains(q)
+                }
+            }
+
             Surface(
                 modifier = Modifier
                     .padding(top = 8.dp)
@@ -1279,36 +1290,58 @@ private fun TranslateLanguagePill(
                         ),
                         color = pillMuted
                     )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = langQuery,
+                        onValueChange = { langQuery = it },
+                        placeholder = { Text("Search 100+ languages...", color = pillMuted) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = GoogleBrandColors.Blue,
+                            unfocusedBorderColor = pillBorder,
+                            focusedTextColor = pillFg,
+                            unfocusedTextColor = pillFg
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Spacer(modifier = Modifier.height(10.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp)
+                            .verticalScroll(rememberScrollState())
                     ) {
-                        if (isSource) {
-                            val autoSelected = sourceCode == null
-                            LanguageOptionChip(
-                                label = "Auto",
-                                selected = autoSelected,
-                                pillFg = pillFg,
-                                pillBorder = pillBorder,
-                                onClick = {
-                                    activePicker = null
-                                    onSelectSource(null)
-                                }
-                            )
-                        }
-                        ScreenTranslator.targetLanguages.forEach { option ->
-                            val selected = if (isSource) sourceCode == option.code else targetCode == option.code
-                            LanguageOptionChip(
-                                label = option.label,
-                                selected = selected,
-                                pillFg = pillFg,
-                                pillBorder = pillBorder,
-                                onClick = {
-                                    activePicker = null
-                                    if (isSource) onSelectSource(option.code) else onSelectTarget(option.code)
-                                }
-                            )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (isSource && langQuery.isBlank()) {
+                                val autoSelected = sourceCode == null
+                                LanguageOptionChip(
+                                    label = "Auto",
+                                    selected = autoSelected,
+                                    pillFg = pillFg,
+                                    pillBorder = pillBorder,
+                                    onClick = {
+                                        activePicker = null
+                                        onSelectSource(null)
+                                    }
+                                )
+                            }
+                            filteredLangs.forEach { option ->
+                                val selected = if (isSource) sourceCode == option.code else targetCode == option.code
+                                LanguageOptionChip(
+                                    label = option.label,
+                                    selected = selected,
+                                    pillFg = pillFg,
+                                    pillBorder = pillBorder,
+                                    onClick = {
+                                        activePicker = null
+                                        if (isSource) onSelectSource(option.code) else onSelectTarget(option.code)
+                                    }
+                                )
+                            }
                         }
                     }
                 }
