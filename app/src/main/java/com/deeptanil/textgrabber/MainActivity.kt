@@ -467,7 +467,7 @@ private fun MainDashboardScreen(
                         onClick = { requestPinWidget(context) },
                         modifier = Modifier
                             .weight(1f)
-                            .height(40.dp),
+                            .height(44.dp),
                         shape = sharp,
                         border = BorderStroke(1.dp, mono.border)
                     ) {
@@ -494,7 +494,7 @@ private fun MainDashboardScreen(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .height(40.dp),
+                            .height(44.dp),
                         shape = sharp,
                         border = BorderStroke(1.dp, mono.border)
                     ) {
@@ -520,7 +520,7 @@ private fun MainDashboardScreen(
                         onClick = { requestAddQuickSettingsTile(context) },
                         modifier = Modifier
                             .weight(1f)
-                            .height(40.dp),
+                            .height(44.dp),
                         shape = sharp,
                         border = BorderStroke(1.dp, mono.border)
                     ) {
@@ -537,7 +537,7 @@ private fun MainDashboardScreen(
                         onClick = { requestPinWidget(context) },
                         modifier = Modifier
                             .weight(1f)
-                            .height(40.dp),
+                            .height(44.dp),
                         shape = sharp,
                         border = BorderStroke(1.dp, mono.border)
                     ) {
@@ -564,7 +564,7 @@ private fun MainDashboardScreen(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .height(40.dp),
+                            .height(44.dp),
                         shape = sharp,
                         border = BorderStroke(1.dp, mono.border)
                     ) {
