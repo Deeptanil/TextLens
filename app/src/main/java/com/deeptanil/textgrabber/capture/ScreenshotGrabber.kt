@@ -19,7 +19,8 @@ data class GrabbedScreenshot(
 
 object ScreenshotGrabber {
 
-    private const val MAX_SCREENSHOT_AGE_SEC = 300L // 5 minutes
+    private const val MAX_AGE_SEC = 180L // 3 minutes
+    private const val MAX_AGE_MS = 180_000L
 
     fun requiredPermission(): String =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -47,12 +48,23 @@ object ScreenshotGrabber {
     fun hasMediaPermission(context: Context): Boolean =
         hasFullMediaPermission(context) || hasLimitedMediaPermission(context)
 
-    /** Must be called on the Main thread after the Activity has window focus. */
-    fun peekClipboardImageUri(context: Context): Uri? {
+    /**
+     * Must be called on the Main thread after the Activity has window focus.
+     * Ignores clipboard images older than [MAX_AGE_MS].
+     */
+    fun peekRecentClipboardImageUri(context: Context): Uri? {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             ?: return null
         val clip = cm.primaryClip ?: return null
         if (clip.itemCount <= 0) return null
+
+        val desc = clip.description
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && desc != null) {
+            val ts = desc.timestamp
+            if (ts > 0L && System.currentTimeMillis() - ts > MAX_AGE_MS) {
+                return null
+            }
+        }
 
         val uri = clip.getItemAt(0).uri ?: return null
         val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
@@ -83,10 +95,10 @@ object ScreenshotGrabber {
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         }
 
-        val minTs = (System.currentTimeMillis() / 1000L) - MAX_SCREENSHOT_AGE_SEC
+        val minTs = (System.currentTimeMillis() / 1000L) - MAX_AGE_SEC
         val sortOrder = "${MediaStore.Images.Media.DATE_MODIFIED} DESC, ${MediaStore.Images.Media.DATE_ADDED} DESC"
 
-        // 1. Recent screenshots (last 5 minutes) in Screenshots folder or filename
+        // 1. Recent screenshots (last 3 minutes) in Screenshots folder or filename
         val selection = "(${MediaStore.Images.Media.DATE_MODIFIED} >= ? OR ${MediaStore.Images.Media.DATE_ADDED} >= ?) AND " +
             "(${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} LIKE ? OR $pathColumn LIKE ? OR ${MediaStore.Images.Media.DISPLAY_NAME} LIKE ?)"
         val args = arrayOf(minTs.toString(), minTs.toString(), "%Screenshot%", "%Screenshot%", "%Screenshot%")
@@ -113,13 +125,12 @@ object ScreenshotGrabber {
         }
 
         // 2. Fallback: newest image saved in the last 3 minutes (for localized screenshot folders)
-        val fallbackMinTs = (System.currentTimeMillis() / 1000L) - 180L
         runCatching {
             context.contentResolver.query(
                 collection,
                 projection,
                 "${MediaStore.Images.Media.DATE_MODIFIED} >= ? OR ${MediaStore.Images.Media.DATE_ADDED} >= ?",
-                arrayOf(fallbackMinTs.toString(), fallbackMinTs.toString()),
+                arrayOf(minTs.toString(), minTs.toString()),
                 sortOrder
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndex(MediaStore.Images.Media._ID)

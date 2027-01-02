@@ -83,13 +83,28 @@ class ScreenCaptureActivity : ComponentActivity() {
         handled = true
 
         lifecycleScope.launch {
-            // Check clipboard immediately on focus, and retry once after shade collapse
-            var clipUri = ScreenshotGrabber.peekClipboardImageUri(this@ScreenCaptureActivity)
-            if (clipUri == null) {
-                delay(250L)
-                clipUri = ScreenshotGrabber.peekClipboardImageUri(this@ScreenCaptureActivity)
+            // 1. Check MediaStore gallery for a recent screenshot (<3 min) first
+            if (ScreenshotGrabber.hasMediaPermission(this@ScreenCaptureActivity)) {
+                val grabbed = withContext(Dispatchers.IO) {
+                    ScreenshotGrabber.grabLatestScreenshot(this@ScreenCaptureActivity)
+                }
+                if (grabbed != null) {
+                    CaptureHolder.set(grabbed.bitmap, grabbed.mediaUri)
+                    startActivity(
+                        Intent(this@ScreenCaptureActivity, TextOverlayActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                    )
+                    finish()
+                    return@launch
+                }
             }
 
+            // 2. Fallback to clipboard for a recent image (<3 min, e.g. SnapFade)
+            var clipUri = ScreenshotGrabber.peekRecentClipboardImageUri(this@ScreenCaptureActivity)
+            if (clipUri == null) {
+                delay(220L)
+                clipUri = ScreenshotGrabber.peekRecentClipboardImageUri(this@ScreenCaptureActivity)
+            }
             if (clipUri != null) {
                 val bmp = withContext(Dispatchers.IO) {
                     ScreenshotGrabber.loadFromUri(this@ScreenCaptureActivity, clipUri)
@@ -105,29 +120,15 @@ class ScreenCaptureActivity : ComponentActivity() {
                 }
             }
 
-            if (!ScreenshotGrabber.hasMediaPermission(this@ScreenCaptureActivity)) {
-                handleFailure("Allow Photos access in TextLens or copy a screenshot first.")
-                return@launch
-            }
-
-            val grabbed = withContext(Dispatchers.IO) {
-                ScreenshotGrabber.grabLatestScreenshot(this@ScreenCaptureActivity)
-            }
-            if (grabbed != null) {
-                CaptureHolder.set(grabbed.bitmap, grabbed.mediaUri)
-                startActivity(
-                    Intent(this@ScreenCaptureActivity, TextOverlayActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
-                )
-                finish()
-            } else {
-                val msg = if (ScreenshotGrabber.hasLimitedMediaPermission(this@ScreenCaptureActivity)) {
+            val msg = when {
+                !ScreenshotGrabber.hasMediaPermission(this@ScreenCaptureActivity) ->
+                    "Allow Photos access or copy a recent screenshot first."
+                ScreenshotGrabber.hasLimitedMediaPermission(this@ScreenCaptureActivity) ->
                     "Photos access is limited. Set Photos to Allow All in Settings."
-                } else {
-                    "No screenshot found in clipboard or gallery."
-                }
-                handleFailure(msg)
+                else ->
+                    "No recent screenshot found. Take a screenshot first or switch Quick Tile to Capture mode."
             }
+            handleFailure(msg)
         }
     }
 
