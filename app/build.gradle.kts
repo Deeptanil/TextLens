@@ -35,8 +35,8 @@ android {
         applicationId = "com.deeptanil.textgrabber"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10617
-        versionName = "1.6.1-beta.17"
+        versionCode = 10618
+        versionName = "1.6.1-beta.18"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

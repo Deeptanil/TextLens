@@ -247,25 +247,26 @@ object TextExtractor {
         val merged = mutableListOf<ExtractedTextBlock>()
         var nextId = 10_000
 
-        // First add native-script blocks from specialized recognizers (Devanagari, CJK, Japanese, Korean)
+        // Only accept non-Latin blocks when the block has genuine script density (>=2 chars and >=25% of letters),
+        // preventing accidental single-character CJK/Hangul misreads on Devanagari or Latin glyphs.
         for ((script, vision) in results) {
             if (vision == null || script == OcrScript.LATIN) continue
             val rawBlocks = mapVisionTextToBlocks(vision, granularity, invScale, startId = nextId)
             for (block in rawBlocks) {
-                if (containsTargetScript(block.text, script) &&
-                    merged.none { intersectionOverUnion(it.bounds, block.bounds) > 0.45f }
+                if (hasStrongTargetScript(block.text, script) &&
+                    merged.none { blocksOverlap(it.bounds, block.bounds) }
                 ) {
                     merged.add(block.copy(id = nextId++))
                 }
             }
         }
 
-        // Then add non-overlapping Latin/general blocks from latinRecognizer
+        // Add non-overlapping Latin/general blocks from latinRecognizer
         val latinVision = results.firstOrNull { it.first == OcrScript.LATIN }?.second
         if (latinVision != null) {
             val latinBlocks = mapVisionTextToBlocks(latinVision, granularity, invScale, startId = nextId)
             for (block in latinBlocks) {
-                if (merged.none { intersectionOverUnion(it.bounds, block.bounds) > 0.45f }) {
+                if (merged.none { blocksOverlap(it.bounds, block.bounds) }) {
                     merged.add(block.copy(id = nextId++))
                 }
             }
@@ -274,14 +275,32 @@ object TextExtractor {
         merged
     }
 
-    private fun containsTargetScript(text: String, script: OcrScript): Boolean {
-        return when (script) {
-            OcrScript.DEVANAGARI -> text.any { it in '\u0900'..'\u097F' }
-            OcrScript.CHINESE -> text.any { it in '\u4E00'..'\u9FFF' }
-            OcrScript.JAPANESE -> text.any { it in '\u3040'..'\u30FF' || it in '\u4E00'..'\u9FFF' }
-            OcrScript.KOREAN -> text.any { it in '\uAC00'..'\uD7AF' || it in '\u1100'..'\u11FF' }
-            OcrScript.AUTO, OcrScript.LATIN -> true
+    private fun hasStrongTargetScript(text: String, script: OcrScript): Boolean {
+        val letters = text.count { it.isLetter() }.coerceAtLeast(1)
+        val scriptCount = when (script) {
+            OcrScript.DEVANAGARI -> text.count { it in '\u0900'..'\u097F' }
+            OcrScript.CHINESE -> text.count { it in '\u4E00'..'\u9FFF' }
+            OcrScript.JAPANESE -> text.count { it in '\u3040'..'\u30FF' || it in '\u4E00'..'\u9FFF' }
+            OcrScript.KOREAN -> text.count { it in '\uAC00'..'\uD7AF' || it in '\u1100'..'\u11FF' }
+            OcrScript.AUTO, OcrScript.LATIN -> return true
         }
+        return scriptCount >= 2 && (scriptCount.toFloat() / letters.toFloat()) >= 0.25f
+    }
+
+    private fun blocksOverlap(a: Rect, b: Rect): Boolean {
+        val interLeft = max(a.left, b.left)
+        val interTop = max(a.top, b.top)
+        val interRight = min(a.right, b.right)
+        val interBottom = min(a.bottom, b.bottom)
+        if (interRight <= interLeft || interBottom <= interTop) return false
+
+        val interArea = (interRight - interLeft).toFloat() * (interBottom - interTop).toFloat()
+        val aArea = (a.width().toFloat() * a.height().toFloat()).coerceAtLeast(1f)
+        val bArea = (b.width().toFloat() * b.height().toFloat()).coerceAtLeast(1f)
+        val minArea = min(aArea, bArea)
+        val unionArea = (aArea + bArea - interArea).coerceAtLeast(1f)
+        // Reject if either IoU > 0.30 OR the smaller box is >= 45% contained inside the larger box
+        return (interArea / unionArea) > 0.30f || (interArea / minArea) > 0.45f
     }
 
     private fun mapVisionTextToBlocks(

@@ -1,6 +1,11 @@
 package com.deeptanil.textgrabber.ui
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -86,11 +91,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -135,7 +139,7 @@ fun AssistantOverlayScreen(
     onAskGemini: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
     val sheetEntrance = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         sheetEntrance.animateTo(
@@ -209,19 +213,19 @@ fun AssistantOverlayScreen(
                     showTextBoxes = !(state.translateMode && state.translatedTexts.isNotEmpty()),
                     onToggleBlock = { id ->
                         if (state.hapticFeedbackEnabled) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            performSelectionHaptic(context)
                         }
                         onToggleBlock(id)
                     },
                     onSelectBlocks = { ids ->
                         if (state.hapticFeedbackEnabled && ids.any { it !in state.selectedIds }) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            performSelectionHaptic(context)
                         }
                         onSelectBlocks(ids)
                     },
                     onSelectQrCode = { qr ->
                         if (state.hapticFeedbackEnabled) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            performSelectionHaptic(context)
                         }
                         onSelectQrCode(qr)
                     },
@@ -243,7 +247,7 @@ fun AssistantOverlayScreen(
                         sheetFg = sheetFg,
                         onToggleBlock = { id ->
                             if (state.hapticFeedbackEnabled) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                performSelectionHaptic(context)
                             }
                             onToggleBlock(id)
                         }
@@ -960,6 +964,25 @@ private fun TextSelectionCanvas(
                 cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
                 style = Stroke(width = 1.5.dp.toPx())
             )
+        }
+    }
+}
+
+private fun performSelectionHaptic(context: Context) {
+    runCatching {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            vm?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        } ?: return
+
+        if (!vibrator.hasVibrator()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+        } else {
+            vibrator.vibrate(VibrationEffect.createOneShot(18L, VibrationEffect.DEFAULT_AMPLITUDE))
         }
     }
 }

@@ -67,10 +67,12 @@ class ScreenCaptureService : Service() {
             return START_NOT_STICKY
         }
 
-        // Brief delay so the Quick Settings shade / consent dialog finishes closing
+        val delayMs = intent?.getLongExtra(EXTRA_CAPTURE_DELAY_MS, 320L)?.coerceAtLeast(150L) ?: 320L
+
+        // Brief delay so the Quick Settings shade / target app finishes opening
         handler.postDelayed({
             startCapture(resultCode, resultData)
-        }, 320L)
+        }, delayMs)
 
         return START_NOT_STICKY
     }
@@ -212,5 +214,6 @@ class ScreenCaptureService : Service() {
         private const val NOTIFICATION_ID = 2001
         const val EXTRA_RESULT_CODE = "extra_result_code"
         const val EXTRA_RESULT_DATA = "extra_result_data"
+        const val EXTRA_CAPTURE_DELAY_MS = "extra_capture_delay_ms"
     }
 }

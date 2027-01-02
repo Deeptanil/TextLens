@@ -86,16 +86,31 @@ private data class LaunchableApp(
 
 class ScreenCaptureActivity : ComponentActivity() {
 
+    private var pendingTargetPackage: String? = null
+    private var pendingCaptureDelayMs: Long = 320L
+
     private val projectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val data = result.data
         if (result.resultCode == Activity.RESULT_OK && data != null) {
+            val targetPkg = pendingTargetPackage
+            val delayMs = pendingCaptureDelayMs
             val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
                 putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+                putExtra(ScreenCaptureService.EXTRA_CAPTURE_DELAY_MS, delayMs)
             }
             ContextCompat.startForegroundService(this, serviceIntent)
+            if (targetPkg != null) {
+                packageManager.getLaunchIntentForPackage(targetPkg)?.apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                }?.let { launchIntent ->
+                    runCatching { startActivity(launchIntent) }
+                }
+            } else if (delayMs > 1000L) {
+                moveTaskToBack(true)
+            }
         }
         finish()
     }
@@ -185,24 +200,15 @@ class ScreenCaptureActivity : ComponentActivity() {
     }
 
     private fun launchAppAndCapture(targetPackage: String) {
-        val launchIntent = packageManager.getLaunchIntentForPackage(targetPackage)?.apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        }
-        if (launchIntent != null) {
-            runCatching { startActivity(launchIntent) }
-        }
-        lifecycleScope.launch {
-            delay(1100L)
-            launchMediaProjection(TARGET_FULL_SCREEN)
-        }
+        pendingTargetPackage = targetPackage
+        pendingCaptureDelayMs = 1800L
+        launchMediaProjection(TARGET_FULL_SCREEN)
     }
 
     private fun switchManuallyAndCapture() {
-        moveTaskToBack(true)
-        lifecycleScope.launch {
-            delay(5000L)
-            launchMediaProjection(TARGET_FULL_SCREEN)
-        }
+        pendingTargetPackage = null
+        pendingCaptureDelayMs = 5000L
+        launchMediaProjection(TARGET_FULL_SCREEN)
     }
 
     private fun hasInstantCapturePermission(): Boolean {
