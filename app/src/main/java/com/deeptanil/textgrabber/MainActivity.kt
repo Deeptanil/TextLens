@@ -20,6 +20,7 @@ import android.os.Process
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -176,6 +177,9 @@ private fun TextLensRoot(prefsRepo: UserPreferencesRepository) {
 
     TextGrabberTheme(darkTheme = resolveDarkTheme(currentSettings.themePreference)) {
         val showSetup = !currentSettings.onboardingCompleted || showSetupManually
+        BackHandler(enabled = currentSettings.onboardingCompleted && showSetupManually) {
+            showSetupManually = false
+        }
         if (showSetup) {
             SetupScreen(
                 status = setupStatus,
