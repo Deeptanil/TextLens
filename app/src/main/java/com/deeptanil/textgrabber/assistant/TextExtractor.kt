@@ -14,6 +14,7 @@ import com.deeptanil.textgrabber.data.OcrScript
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
@@ -21,6 +22,9 @@ import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 import java.util.Locale
 import kotlin.math.max
@@ -94,11 +98,8 @@ object TextExtractor {
         if (locale == null) return OcrScript.LATIN
         val lang = locale.language.lowercase(Locale.ROOT)
         val script = locale.script.lowercase(Locale.ROOT)
-        val country = locale.country.uppercase(Locale.ROOT)
         return when {
-            lang in setOf("hi", "mr", "ne", "sa", "kok", "mai", "bho") ||
-                script == "deva" ||
-                country == "IN" ->
+            lang in setOf("hi", "mr", "ne", "sa", "kok", "mai", "bho") || script == "deva" ->
                 OcrScript.DEVANAGARI
             lang == "zh" || script in setOf("hans", "hant") ->
                 OcrScript.CHINESE
@@ -203,51 +204,116 @@ object TextExtractor {
 
         return try {
             val image = InputImage.fromBitmap(ocrBitmap, 0)
-            val visionText = runCatching {
-                recognizerFor(ocrScript).process(image).await()
-            }.getOrElse {
-                // Fallback to bundled Latin recognizer if Play Services script model isn't ready yet
-                latinRecognizer.process(image).await()
-            }
             val invScale = 1f / scale
-            val blocks = mutableListOf<ExtractedTextBlock>()
-            var nextId = 10_000
-
-            for (textBlock in visionText.textBlocks) {
-                if (granularity == SelectionGranularity.PARAGRAPH) {
-                    val rect = textBlock.boundingBox ?: continue
-                    val text = textBlock.text.trim()
-                    if (text.isNotEmpty() && rect.width() > 0 && rect.height() > 0) {
-                        blocks.add(
-                            ExtractedTextBlock(
-                                id = nextId++,
-                                text = text,
-                                bounds = scaleRect(rect, invScale),
-                                source = ExtractedTextBlock.Source.MLKIT_OCR
-                            )
-                        )
-                    }
-                    continue
+            if (ocrScript == OcrScript.AUTO) {
+                extractAutoMultiScript(image, granularity, invScale)
+            } else {
+                val visionText = runCatching {
+                    recognizerFor(ocrScript).process(image).await()
+                }.getOrElse {
+                    latinRecognizer.process(image).await()
                 }
-                for (line in textBlock.lines) {
-                    if (granularity == SelectionGranularity.WORD && line.elements.isNotEmpty()) {
-                        for (element in line.elements) {
-                            val rect = element.boundingBox ?: continue
-                            val text = element.text.trim()
-                            if (text.isNotEmpty() && rect.width() > 0 && rect.height() > 0) {
-                                blocks.add(
-                                    ExtractedTextBlock(
-                                        id = nextId++,
-                                        text = text,
-                                        bounds = scaleRect(rect, invScale),
-                                        source = ExtractedTextBlock.Source.MLKIT_OCR
-                                    )
-                                )
-                            }
-                        }
-                    } else {
-                        val rect = line.boundingBox ?: continue
-                        val text = line.text.trim()
+                mapVisionTextToBlocks(visionText, granularity, invScale, startId = 10_000)
+            }
+        } finally {
+            if (ocrBitmap !== scaledBitmap && ocrBitmap !== bitmap && !ocrBitmap.isRecycled) {
+                ocrBitmap.recycle()
+            }
+            if (scaledBitmap !== bitmap && !scaledBitmap.isRecycled) {
+                scaledBitmap.recycle()
+            }
+        }
+    }
+
+    private suspend fun extractAutoMultiScript(
+        image: InputImage,
+        granularity: SelectionGranularity,
+        invScale: Float
+    ): List<ExtractedTextBlock> = coroutineScope {
+        val scripts = listOf(
+            OcrScript.DEVANAGARI,
+            OcrScript.CHINESE,
+            OcrScript.JAPANESE,
+            OcrScript.KOREAN,
+            OcrScript.LATIN
+        )
+        val results = scripts.map { script ->
+            async {
+                val vision = runCatching { recognizerFor(script).process(image).await() }.getOrNull()
+                script to vision
+            }
+        }.awaitAll()
+
+        val merged = mutableListOf<ExtractedTextBlock>()
+        var nextId = 10_000
+
+        // First add native-script blocks from specialized recognizers (Devanagari, CJK, Japanese, Korean)
+        for ((script, vision) in results) {
+            if (vision == null || script == OcrScript.LATIN) continue
+            val rawBlocks = mapVisionTextToBlocks(vision, granularity, invScale, startId = nextId)
+            for (block in rawBlocks) {
+                if (containsTargetScript(block.text, script) &&
+                    merged.none { intersectionOverUnion(it.bounds, block.bounds) > 0.45f }
+                ) {
+                    merged.add(block.copy(id = nextId++))
+                }
+            }
+        }
+
+        // Then add non-overlapping Latin/general blocks from latinRecognizer
+        val latinVision = results.firstOrNull { it.first == OcrScript.LATIN }?.second
+        if (latinVision != null) {
+            val latinBlocks = mapVisionTextToBlocks(latinVision, granularity, invScale, startId = nextId)
+            for (block in latinBlocks) {
+                if (merged.none { intersectionOverUnion(it.bounds, block.bounds) > 0.45f }) {
+                    merged.add(block.copy(id = nextId++))
+                }
+            }
+        }
+
+        merged
+    }
+
+    private fun containsTargetScript(text: String, script: OcrScript): Boolean {
+        return when (script) {
+            OcrScript.DEVANAGARI -> text.any { it in '\u0900'..'\u097F' }
+            OcrScript.CHINESE -> text.any { it in '\u4E00'..'\u9FFF' }
+            OcrScript.JAPANESE -> text.any { it in '\u3040'..'\u30FF' || it in '\u4E00'..'\u9FFF' }
+            OcrScript.KOREAN -> text.any { it in '\uAC00'..'\uD7AF' || it in '\u1100'..'\u11FF' }
+            OcrScript.AUTO, OcrScript.LATIN -> true
+        }
+    }
+
+    private fun mapVisionTextToBlocks(
+        visionText: Text,
+        granularity: SelectionGranularity,
+        invScale: Float,
+        startId: Int
+    ): List<ExtractedTextBlock> {
+        val blocks = mutableListOf<ExtractedTextBlock>()
+        var nextId = startId
+
+        for (textBlock in visionText.textBlocks) {
+            if (granularity == SelectionGranularity.PARAGRAPH) {
+                val rect = textBlock.boundingBox ?: continue
+                val text = textBlock.text.trim()
+                if (text.isNotEmpty() && rect.width() > 0 && rect.height() > 0) {
+                    blocks.add(
+                        ExtractedTextBlock(
+                            id = nextId++,
+                            text = text,
+                            bounds = scaleRect(rect, invScale),
+                            source = ExtractedTextBlock.Source.MLKIT_OCR
+                        )
+                    )
+                }
+                continue
+            }
+            for (line in textBlock.lines) {
+                if (granularity == SelectionGranularity.WORD && line.elements.isNotEmpty()) {
+                    for (element in line.elements) {
+                        val rect = element.boundingBox ?: continue
+                        val text = element.text.trim()
                         if (text.isNotEmpty() && rect.width() > 0 && rect.height() > 0) {
                             blocks.add(
                                 ExtractedTextBlock(
@@ -259,17 +325,23 @@ object TextExtractor {
                             )
                         }
                     }
+                } else {
+                    val rect = line.boundingBox ?: continue
+                    val text = line.text.trim()
+                    if (text.isNotEmpty() && rect.width() > 0 && rect.height() > 0) {
+                        blocks.add(
+                            ExtractedTextBlock(
+                                id = nextId++,
+                                text = text,
+                                bounds = scaleRect(rect, invScale),
+                                source = ExtractedTextBlock.Source.MLKIT_OCR
+                            )
+                        )
+                    }
                 }
             }
-            blocks
-        } finally {
-            if (ocrBitmap !== scaledBitmap && ocrBitmap !== bitmap && !ocrBitmap.isRecycled) {
-                ocrBitmap.recycle()
-            }
-            if (scaledBitmap !== bitmap && !scaledBitmap.isRecycled) {
-                scaledBitmap.recycle()
-            }
         }
+        return blocks
     }
 
     private fun enhanceContrastForOcr(source: Bitmap): Bitmap {
