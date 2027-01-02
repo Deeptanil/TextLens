@@ -131,10 +131,10 @@ class TextOverlayActivity : ComponentActivity() {
     }
 
     private fun toggleGranularity() {
-        val next = if (uiState.value.granularity == SelectionGranularity.LINE) {
-            SelectionGranularity.WORD
-        } else {
-            SelectionGranularity.LINE
+        val next = when (uiState.value.granularity) {
+            SelectionGranularity.LINE -> SelectionGranularity.WORD
+            SelectionGranularity.WORD -> SelectionGranularity.PARAGRAPH
+            SelectionGranularity.PARAGRAPH -> SelectionGranularity.LINE
         }
         uiState.update { it.copy(granularity = next, selectedIds = emptySet(), isScanning = true) }
         val bitmap = uiState.value.screenshot ?: return
@@ -156,7 +156,11 @@ class TextOverlayActivity : ComponentActivity() {
 
     private fun getSelectedText(): String {
         val state = uiState.value
-        val sep = if (state.granularity == SelectionGranularity.WORD) " " else "\n"
+        val sep = when (state.granularity) {
+            SelectionGranularity.WORD -> " "
+            SelectionGranularity.LINE -> "\n"
+            SelectionGranularity.PARAGRAPH -> "\n\n"
+        }
         return state.blocks
             .filter { it.id in state.selectedIds }
             .joinToString(separator = sep) { it.text }
@@ -165,7 +169,11 @@ class TextOverlayActivity : ComponentActivity() {
 
     private fun getAllText(): String {
         val state = uiState.value
-        val sep = if (state.granularity == SelectionGranularity.WORD) " " else "\n"
+        val sep = when (state.granularity) {
+            SelectionGranularity.WORD -> " "
+            SelectionGranularity.LINE -> "\n"
+            SelectionGranularity.PARAGRAPH -> "\n\n"
+        }
         return state.blocks.joinToString(separator = sep) { it.text }.trim()
     }
 

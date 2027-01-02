@@ -14,6 +14,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 enum class SelectionGranularity {
+    PARAGRAPH,
     LINE,
     WORD
 }
@@ -123,6 +124,21 @@ object TextExtractor {
             var nextId = 10_000
 
             for (textBlock in visionText.textBlocks) {
+                if (granularity == SelectionGranularity.PARAGRAPH) {
+                    val rect = textBlock.boundingBox ?: continue
+                    val text = textBlock.text.trim()
+                    if (text.isNotEmpty() && rect.width() > 0 && rect.height() > 0) {
+                        blocks.add(
+                            ExtractedTextBlock(
+                                id = nextId++,
+                                text = text,
+                                bounds = scaleRect(rect, invScale),
+                                source = ExtractedTextBlock.Source.MLKIT_OCR
+                            )
+                        )
+                    }
+                    continue
+                }
                 for (line in textBlock.lines) {
                     if (granularity == SelectionGranularity.WORD && line.elements.isNotEmpty()) {
                         for (element in line.elements) {

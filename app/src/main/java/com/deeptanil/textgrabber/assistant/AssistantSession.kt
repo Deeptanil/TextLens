@@ -220,10 +220,10 @@ class AssistantSession(context: Context) :
     }
 
     private fun toggleGranularity() {
-        val next = if (uiState.value.granularity == SelectionGranularity.LINE) {
-            SelectionGranularity.WORD
-        } else {
-            SelectionGranularity.LINE
+        val next = when (uiState.value.granularity) {
+            SelectionGranularity.LINE -> SelectionGranularity.WORD
+            SelectionGranularity.WORD -> SelectionGranularity.PARAGRAPH
+            SelectionGranularity.PARAGRAPH -> SelectionGranularity.LINE
         }
         uiState.update { it.copy(granularity = next, selectedIds = emptySet(), isScanning = true) }
         val screenshot = uiState.value.screenshot
@@ -263,7 +263,11 @@ class AssistantSession(context: Context) :
 
     private fun getSelectedText(): String {
         val state = uiState.value
-        val separator = if (state.granularity == SelectionGranularity.WORD) " " else "\n"
+        val separator = when (state.granularity) {
+            SelectionGranularity.WORD -> " "
+            SelectionGranularity.LINE -> "\n"
+            SelectionGranularity.PARAGRAPH -> "\n\n"
+        }
         return state.blocks
             .filter { it.id in state.selectedIds }
             .joinToString(separator = separator) { it.text }
@@ -272,7 +276,11 @@ class AssistantSession(context: Context) :
 
     private fun getAllText(): String {
         val state = uiState.value
-        val separator = if (state.granularity == SelectionGranularity.WORD) " " else "\n"
+        val separator = when (state.granularity) {
+            SelectionGranularity.WORD -> " "
+            SelectionGranularity.LINE -> "\n"
+            SelectionGranularity.PARAGRAPH -> "\n\n"
+        }
         return state.blocks
             .joinToString(separator = separator) { it.text }
             .trim()

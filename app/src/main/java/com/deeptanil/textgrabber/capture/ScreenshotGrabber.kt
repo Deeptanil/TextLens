@@ -72,10 +72,7 @@ object ScreenshotGrabber {
         val projection = arrayOf(
             MediaStore.Images.Media._ID,
             MediaStore.Images.Media.DATE_MODIFIED,
-            MediaStore.Images.Media.DATE_ADDED,
-            MediaStore.Images.Media.DISPLAY_NAME,
-            MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
-            pathColumn
+            MediaStore.Images.Media.DATE_ADDED
         )
 
         val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -85,9 +82,35 @@ object ScreenshotGrabber {
         }
 
         val sortOrder = "${MediaStore.Images.Media.DATE_MODIFIED} DESC, ${MediaStore.Images.Media.DATE_ADDED} DESC"
-        val nowSec = System.currentTimeMillis() / 1000L
-        var recentFallbackUri: Uri? = null
 
+        // 1. Direct SQL filter for Screenshots folder or filename across ALL images
+        val selection = "${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} LIKE ? OR " +
+            "$pathColumn LIKE ? OR ${MediaStore.Images.Media.DISPLAY_NAME} LIKE ?"
+        val args = arrayOf("%Screenshot%", "%Screenshot%", "%Screenshot%")
+
+        runCatching {
+            context.contentResolver.query(
+                collection,
+                projection,
+                selection,
+                args,
+                sortOrder
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndex(MediaStore.Images.Media._ID)
+                if (idCol >= 0) {
+                    var tries = 0
+                    while (cursor.moveToNext() && tries < 5) {
+                        tries++
+                        val uri = ContentUris.withAppendedId(collection, cursor.getLong(idCol))
+                        val bmp = loadFromUri(context, uri)
+                        if (bmp != null) return GrabbedScreenshot(bmp, uri)
+                    }
+                }
+            }
+        }
+
+        // 2. Fallback: newest image saved in the last 180 seconds (in case folder name is localized)
+        val nowSec = System.currentTimeMillis() / 1000L
         runCatching {
             context.contentResolver.query(
                 collection,
@@ -99,44 +122,19 @@ object ScreenshotGrabber {
                 val idCol = cursor.getColumnIndex(MediaStore.Images.Media._ID)
                 val modCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_MODIFIED)
                 val addCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_ADDED)
-                val nameCol = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
-                val bucketCol = cursor.getColumnIndex(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
-                val pathCol = cursor.getColumnIndex(pathColumn)
-                if (idCol < 0) return@use
-
-                var inspected = 0
-                while (cursor.moveToNext() && inspected < 40) {
-                    inspected++
-                    val id = cursor.getLong(idCol)
-                    val uri = ContentUris.withAppendedId(collection, id)
-
-                    val name = if (nameCol >= 0) cursor.getString(nameCol) ?: "" else ""
-                    val bucket = if (bucketCol >= 0) cursor.getString(bucketCol) ?: "" else ""
-                    val path = if (pathCol >= 0) cursor.getString(pathCol) ?: "" else ""
-                    val isScreenshot = bucket.contains("screenshot", ignoreCase = true) ||
-                        path.contains("screenshot", ignoreCase = true) ||
-                        name.contains("screenshot", ignoreCase = true)
-
-                    if (isScreenshot) {
+                if (idCol >= 0 && cursor.moveToFirst()) {
+                    val mod = if (modCol >= 0) cursor.getLong(modCol) else 0L
+                    val add = if (addCol >= 0) cursor.getLong(addCol) else 0L
+                    if (nowSec - maxOf(mod, add) <= 180L) {
+                        val uri = ContentUris.withAppendedId(collection, cursor.getLong(idCol))
                         val bmp = loadFromUri(context, uri)
                         if (bmp != null) return GrabbedScreenshot(bmp, uri)
-                    }
-
-                    if (recentFallbackUri == null) {
-                        val mod = if (modCol >= 0) cursor.getLong(modCol) else 0L
-                        val add = if (addCol >= 0) cursor.getLong(addCol) else 0L
-                        val ts = maxOf(mod, add)
-                        if (nowSec - ts <= 120L) {
-                            recentFallbackUri = uri
-                        }
                     }
                 }
             }
         }
 
-        val fallback = recentFallbackUri ?: return null
-        val bmp = loadFromUri(context, fallback) ?: return null
-        return GrabbedScreenshot(bmp, fallback)
+        return null
     }
 
     fun loadFromUri(context: Context, uri: Uri): Bitmap? = runCatching {

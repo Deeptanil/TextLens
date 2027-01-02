@@ -347,7 +347,11 @@ fun AssistantOverlayScreen(
                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                 ) {
                                     Text(
-                                        text = if (state.granularity == SelectionGranularity.LINE) "LINE" else "WORD",
+                                        text = when (state.granularity) {
+                                            SelectionGranularity.PARAGRAPH -> "PARA"
+                                            SelectionGranularity.LINE -> "LINE"
+                                            SelectionGranularity.WORD -> "WORD"
+                                        },
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             letterSpacing = 0.8.sp,
                                             fontWeight = FontWeight.SemiBold
