@@ -1,12 +1,14 @@
 package com.deeptanil.textgrabber.capture
 
 import android.app.Activity
+import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -51,34 +53,39 @@ class ScreenCaptureActivity : ComponentActivity() {
             if (!forceCapture && settings.tileMode == TileCaptureMode.SCREENSHOT) {
                 waitingForFocusInScreenshotMode = true
                 if (hasWindowFocus()) {
-                    runScreenshotGrab()
+                    runScreenshotGrab(captureTarget)
                 }
                 return@launch
             }
 
-            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            val captureIntent = if (
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-                captureTarget == TARGET_FULL_SCREEN
-            ) {
-                manager.createScreenCaptureIntent(
-                    MediaProjectionConfig.createConfigForDefaultDisplay()
-                )
-            } else {
-                manager.createScreenCaptureIntent()
-            }
-            projectionLauncher.launch(captureIntent)
+            launchMediaProjection(captureTarget)
         }
+    }
+
+    private fun launchMediaProjection(captureTarget: String) {
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val captureIntent = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            captureTarget == TARGET_FULL_SCREEN
+        ) {
+            manager.createScreenCaptureIntent(
+                MediaProjectionConfig.createConfigForDefaultDisplay()
+            )
+        } else {
+            manager.createScreenCaptureIntent()
+        }
+        projectionLauncher.launch(captureIntent)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && waitingForFocusInScreenshotMode && !handled) {
-            runScreenshotGrab()
+            val target = intent.getStringExtra(EXTRA_CAPTURE_TARGET) ?: TARGET_FULL_SCREEN
+            runScreenshotGrab(target)
         }
     }
 
-    private fun runScreenshotGrab() {
+    private fun runScreenshotGrab(captureTarget: String) {
         if (handled) return
         handled = true
 
@@ -120,6 +127,12 @@ class ScreenCaptureActivity : ComponentActivity() {
                 }
             }
 
+            // If ADB PROJECT_MEDIA is granted, silently fall back to instant MediaProjection capture
+            if (hasInstantCapturePermission()) {
+                launchMediaProjection(captureTarget)
+                return@launch
+            }
+
             val msg = when {
                 !ScreenshotGrabber.hasMediaPermission(this@ScreenCaptureActivity) ->
                     "Allow Photos access or copy a recent screenshot (<30s)."
@@ -132,6 +145,19 @@ class ScreenCaptureActivity : ComponentActivity() {
             }
             handleFailure(msg)
         }
+    }
+
+    private fun hasInstantCapturePermission(): Boolean {
+        val appOps = getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
+        val mode = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                appOps.unsafeCheckOpNoThrow("android:project_media", Process.myUid(), packageName)
+            } else {
+                @Suppress("DEPRECATION")
+                appOps.checkOpNoThrow("android:project_media", Process.myUid(), packageName)
+            }
+        }.getOrDefault(AppOpsManager.MODE_ERRORED)
+        return mode == AppOpsManager.MODE_ALLOWED
     }
 
     private fun handleFailure(message: String) {

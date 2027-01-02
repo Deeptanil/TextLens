@@ -66,6 +66,13 @@ object ScreenshotGrabber {
         val clip = cm.primaryClip ?: return null
         if (clip.itemCount <= 0) return null
 
+        val uri = clip.getItemAt(0).uri ?: return null
+        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        val maybeImage = mime == null ||
+            mime.startsWith("image/", ignoreCase = true) ||
+            mime.equals("application/octet-stream", ignoreCase = true)
+        if (!maybeImage) return null
+
         val desc = clip.description
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && desc != null) {
             val ts = desc.timestamp
@@ -78,12 +85,7 @@ object ScreenshotGrabber {
             }
         }
 
-        val uri = clip.getItemAt(0).uri ?: return null
-        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
-        val maybeImage = mime == null ||
-            mime.startsWith("image/", ignoreCase = true) ||
-            mime.equals("application/octet-stream", ignoreCase = true)
-        return if (maybeImage) uri else null
+        return uri
     }
 
     fun grabLatestScreenshot(context: Context): GrabbedScreenshot? {
