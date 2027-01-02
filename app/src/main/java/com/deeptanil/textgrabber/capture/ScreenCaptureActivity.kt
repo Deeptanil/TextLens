@@ -117,8 +117,17 @@ class ScreenCaptureActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleCaptureIntent(intent)
+    }
 
-        val captureTarget = intent.getStringExtra(EXTRA_CAPTURE_TARGET) ?: TARGET_FULL_SCREEN
+    override fun onNewIntent(newIntent: Intent) {
+        super.onNewIntent(newIntent)
+        setIntent(newIntent)
+        handleCaptureIntent(newIntent)
+    }
+
+    private fun handleCaptureIntent(sourceIntent: Intent?) {
+        val captureTarget = sourceIntent?.getStringExtra(EXTRA_CAPTURE_TARGET) ?: TARGET_FULL_SCREEN
         val instantGranted = hasInstantCapturePermission()
 
         // Without ADB PROJECT_MEDIA (on any Android version) or from Quick Settings Tile,

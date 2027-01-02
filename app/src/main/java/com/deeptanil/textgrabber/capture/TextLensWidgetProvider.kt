@@ -6,9 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
-import android.util.SizeF
 import android.widget.RemoteViews
 import com.deeptanil.textgrabber.R
 
@@ -58,6 +56,7 @@ class TextLensWidgetProvider : AppWidgetProvider() {
             requestCode: Int = WIDGET_REQUEST_CODE
         ): RemoteViews {
             val launchIntent = Intent(context, ScreenCaptureActivity::class.java).apply {
+                action = "com.deeptanil.textgrabber.WIDGET_$captureTarget"
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 putExtra(ScreenCaptureActivity.EXTRA_FORCE_CAPTURE, true)
                 putExtra(ScreenCaptureActivity.EXTRA_CAPTURE_TARGET, captureTarget)
@@ -69,24 +68,11 @@ class TextLensWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val compact = RemoteViews(context.packageName, compactLayoutId).apply {
-                setOnClickPendingIntent(R.id.widget_root, pendingIntent)
-            }
-            val expanded = RemoteViews(context.packageName, expandedLayoutId).apply {
-                setOnClickPendingIntent(R.id.widget_root, pendingIntent)
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                return RemoteViews(
-                    mapOf(
-                        SizeF(48f, 48f) to compact,
-                        SizeF(110f, 48f) to expanded
-                    )
-                )
-            }
-
             val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, COMPACT_WIDTH_DP)
-            return if (minWidthDp < COMPACT_WIDTH_DP) compact else expanded
+            val layoutId = if (minWidthDp in 1 until COMPACT_WIDTH_DP) compactLayoutId else expandedLayoutId
+            return RemoteViews(context.packageName, layoutId).apply {
+                setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+            }
         }
     }
 }
