@@ -8,8 +8,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
@@ -25,6 +27,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -109,6 +113,7 @@ fun AssistantOverlayScreen(
     onCopyAll: () -> Unit,
     onSearch: () -> Unit,
     onToggleTranslate: () -> Unit,
+    onSelectTranslateSource: (String?) -> Unit,
     onSelectTranslateTarget: (String) -> Unit,
     onAskGemini: () -> Unit,
     onDismiss: () -> Unit
@@ -217,6 +222,7 @@ fun AssistantOverlayScreen(
                 .padding(top = 12.dp, start = 16.dp, end = 16.dp)
         ) {
             TranslateLanguagePill(
+                sourceCode = state.translateSourceCode,
                 sourceLabel = state.translateSourceLabel,
                 targetCode = state.translateTargetCode,
                 isTranslating = state.isTranslating,
@@ -225,6 +231,7 @@ fun AssistantOverlayScreen(
                 pillFg = sheetFg,
                 pillMuted = sheetMuted,
                 pillBorder = pillBorder,
+                onSelectSource = onSelectTranslateSource,
                 onSelectTarget = onSelectTranslateTarget,
                 onClose = onToggleTranslate
             )
@@ -967,8 +974,10 @@ private fun InPlaceTranslationOverlay(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TranslateLanguagePill(
+    sourceCode: String?,
     sourceLabel: String,
     targetCode: String,
     isTranslating: Boolean,
@@ -977,95 +986,228 @@ private fun TranslateLanguagePill(
     pillFg: Color,
     pillMuted: Color,
     pillBorder: Color,
+    onSelectSource: (String?) -> Unit,
     onSelectTarget: (String) -> Unit,
     onClose: () -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    // null = closed, "source" = picking source, "target" = picking target
+    var activePicker by remember { mutableStateOf<String?>(null) }
     val targetLabel = ScreenTranslator.labelForCode(targetCode)
+    val sourceDisplay = if (sourceCode == null) {
+        if (sourceLabel == "Auto") "Auto" else "Auto ($sourceLabel)"
+    } else {
+        ScreenTranslator.labelForCode(sourceCode)
+    }
 
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = pillBg,
-        tonalElevation = 8.dp,
-        shadowElevation = 8.dp,
-        border = BorderStroke(1.dp, pillBorder)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
-            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = pillBg,
+            tonalElevation = 10.dp,
+            shadowElevation = 10.dp,
+            border = BorderStroke(1.dp, pillBorder)
         ) {
-            if (isTranslating) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    strokeWidth = 2.dp,
-                    color = GoogleBrandColors.Blue
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Translating...",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = pillMuted
-                )
-            } else if (errorText != null) {
+            Row(
+                modifier = Modifier.padding(start = 10.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isTranslating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = GoogleBrandColors.Blue
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Translating...",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = pillFg
+                    )
+                } else {
+                    val srcActive = activePicker == "source"
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (srcActive) GoogleBrandColors.Blue.copy(alpha = 0.16f) else Color.Transparent,
+                        modifier = Modifier.clickable {
+                            activePicker = if (srcActive) null else "source"
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = sourceDisplay,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                color = if (srcActive) GoogleBrandColors.Blue else pillFg,
+                                maxLines = 1
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = AppIcons.ChevronDown,
+                                contentDescription = "Select source language",
+                                tint = if (srcActive) GoogleBrandColors.Blue else pillMuted,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = AppIcons.ArrowRight,
+                        contentDescription = null,
+                        tint = pillMuted,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    val tgtActive = activePicker == "target"
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (tgtActive) GoogleBrandColors.Blue.copy(alpha = 0.16f) else GoogleBrandColors.Blue.copy(alpha = 0.10f),
+                        modifier = Modifier.clickable {
+                            activePicker = if (tgtActive) null else "target"
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = targetLabel,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = GoogleBrandColors.Blue,
+                                maxLines = 1
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = AppIcons.ChevronDown,
+                                contentDescription = "Select target language",
+                                tint = GoogleBrandColors.Blue,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Close,
+                        contentDescription = "Close translate",
+                        tint = pillMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+
+        if (errorText != null && activePicker == null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = pillBg,
+                border = BorderStroke(1.dp, GoogleBrandColors.Red.copy(alpha = 0.5f))
+            ) {
                 Text(
                     text = errorText,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = GoogleBrandColors.Red,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(180.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                 )
-            } else {
-                Text(
-                    text = "Auto ($sourceLabel)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = pillMuted
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "->",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = pillMuted
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Box {
+            }
+        }
+
+        AnimatedVisibility(
+            visible = activePicker != null,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            val isSource = activePicker == "source"
+            Surface(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .fillMaxWidth(0.92f),
+                shape = RoundedCornerShape(22.dp),
+                color = pillBg,
+                tonalElevation = 12.dp,
+                shadowElevation = 12.dp,
+                border = BorderStroke(1.dp, pillBorder)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "$targetLabel v",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = GoogleBrandColors.Blue,
-                        modifier = Modifier
-                            .clickable { expanded = true }
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                        text = if (isSource) "Translate from" else "Translate to",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = 0.8.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = pillMuted
                     )
-                    DropdownMenu(
-                        expanded = expanded,
-                        onDismissRequest = { expanded = false }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        ScreenTranslator.targetLanguages.forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(option.label) },
+                        if (isSource) {
+                            val autoSelected = sourceCode == null
+                            LanguageOptionChip(
+                                label = "Auto",
+                                selected = autoSelected,
+                                pillFg = pillFg,
+                                pillBorder = pillBorder,
                                 onClick = {
-                                    expanded = false
-                                    onSelectTarget(option.code)
+                                    activePicker = null
+                                    onSelectSource(null)
+                                }
+                            )
+                        }
+                        ScreenTranslator.targetLanguages.forEach { option ->
+                            val selected = if (isSource) sourceCode == option.code else targetCode == option.code
+                            LanguageOptionChip(
+                                label = option.label,
+                                selected = selected,
+                                pillFg = pillFg,
+                                pillBorder = pillBorder,
+                                onClick = {
+                                    activePicker = null
+                                    if (isSource) onSelectSource(option.code) else onSelectTarget(option.code)
                                 }
                             )
                         }
                     }
                 }
             }
-            Spacer(modifier = Modifier.width(4.dp))
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier.size(28.dp)
-            ) {
-                Icon(
-                    imageVector = AppIcons.Close,
-                    contentDescription = "Close translate",
-                    tint = pillMuted,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
         }
+    }
+}
+
+@Composable
+private fun LanguageOptionChip(
+    label: String,
+    selected: Boolean,
+    pillFg: Color,
+    pillBorder: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) GoogleBrandColors.Blue else Color.Transparent,
+        border = BorderStroke(1.dp, if (selected) GoogleBrandColors.Blue else pillBorder),
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = if (selected) Color.White else pillFg,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+        )
     }
 }
 

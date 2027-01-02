@@ -120,6 +120,7 @@ class TextOverlayActivity : ComponentActivity() {
                     onCopyAll = { copyAllText() },
                     onSearch = { searchSelectedOrAll() },
                     onToggleTranslate = { toggleTranslateMode() },
+                    onSelectTranslateSource = { sourceCode -> setTranslateSource(sourceCode) },
                     onSelectTranslateTarget = { targetCode -> setTranslateTarget(targetCode) },
                     onAskGemini = { askGemini() },
                     onDismiss = { finishAndMaybeDelete() }
@@ -291,23 +292,30 @@ class TextOverlayActivity : ComponentActivity() {
             return
         }
         uiState.update { it.copy(translateMode = true, translateError = null) }
-        runTranslation(current.translateTargetCode)
+        runTranslation(current.translateSourceCode, current.translateTargetCode)
+    }
+
+    private fun setTranslateSource(sourceCode: String?) {
+        uiState.update { it.copy(translateSourceCode = sourceCode, translateError = null) }
+        if (uiState.value.translateMode) {
+            runTranslation(sourceCode, uiState.value.translateTargetCode)
+        }
     }
 
     private fun setTranslateTarget(targetCode: String) {
         uiState.update { it.copy(translateTargetCode = targetCode, translateError = null) }
         if (uiState.value.translateMode) {
-            runTranslation(targetCode)
+            runTranslation(uiState.value.translateSourceCode, targetCode)
         }
     }
 
-    private fun runTranslation(targetCode: String) {
+    private fun runTranslation(sourceCode: String?, targetCode: String) {
         val blocks = uiState.value.blocks
         if (blocks.isEmpty()) return
         lifecycleScope.launch {
             uiState.update { it.copy(isTranslating = true, translateError = null) }
             val result = withContext(Dispatchers.Default) {
-                ScreenTranslator.translateBlocks(blocks, sourceCode = null, targetCode = targetCode)
+                ScreenTranslator.translateBlocks(blocks, sourceCode = sourceCode, targetCode = targetCode)
             }
             result.onSuccess { res ->
                 uiState.update {
