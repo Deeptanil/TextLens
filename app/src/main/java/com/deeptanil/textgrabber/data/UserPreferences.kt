@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.deeptanil.textgrabber.assistant.SelectionGranularity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -31,6 +32,7 @@ data class AppSettings(
     val extractionMode: ExtractionMode = ExtractionMode.MERGE,
     val tileMode: TileCaptureMode = TileCaptureMode.CAPTURE,
     val deleteScreenshotAfterGrab: Boolean = true,
+    val selectionGranularity: SelectionGranularity = SelectionGranularity.PARAGRAPH,
     val includePrereleases: Boolean = false,
     val updateNotificationsEnabled: Boolean = true,
     val onboardingCompleted: Boolean = false,
@@ -50,6 +52,7 @@ class UserPreferencesRepository(private val context: Context) {
         val EXTRACTION_MODE = stringPreferencesKey("extraction_mode")
         val TILE_MODE = stringPreferencesKey("tile_mode")
         val DELETE_SCREENSHOT_AFTER_GRAB = booleanPreferencesKey("delete_screenshot_after_grab")
+        val SELECTION_GRANULARITY = stringPreferencesKey("selection_granularity")
         val INCLUDE_PRERELEASES = booleanPreferencesKey("include_prereleases")
         val UPDATE_NOTIFICATIONS = booleanPreferencesKey("update_notifications_enabled")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
@@ -66,6 +69,9 @@ class UserPreferencesRepository(private val context: Context) {
         val mode = ExtractionMode.entries.firstOrNull { it.name == modeName } ?: ExtractionMode.MERGE
         val tileModeName = prefs[Keys.TILE_MODE]
         val tileMode = TileCaptureMode.entries.firstOrNull { it.name == tileModeName } ?: TileCaptureMode.CAPTURE
+        val granularityName = prefs[Keys.SELECTION_GRANULARITY]
+        val granularity = SelectionGranularity.entries.firstOrNull { it.name == granularityName }
+            ?: SelectionGranularity.PARAGRAPH
 
         AppSettings(
             autoStartSelectText = prefs[Keys.AUTO_START_SELECT_TEXT] ?: true,
@@ -73,6 +79,7 @@ class UserPreferencesRepository(private val context: Context) {
             extractionMode = mode,
             tileMode = tileMode,
             deleteScreenshotAfterGrab = prefs[Keys.DELETE_SCREENSHOT_AFTER_GRAB] ?: true,
+            selectionGranularity = granularity,
             includePrereleases = prefs[Keys.INCLUDE_PRERELEASES] ?: false,
             updateNotificationsEnabled = prefs[Keys.UPDATE_NOTIFICATIONS] ?: true,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
@@ -105,6 +112,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setDeleteScreenshotAfterGrab(enabled: Boolean) {
         context.dataStore.edit { it[Keys.DELETE_SCREENSHOT_AFTER_GRAB] = enabled }
+    }
+
+    suspend fun setSelectionGranularity(granularity: SelectionGranularity) {
+        context.dataStore.edit { it[Keys.SELECTION_GRANULARITY] = granularity.name }
     }
 
     suspend fun setIncludePrereleases(enabled: Boolean) {

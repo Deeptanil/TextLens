@@ -37,6 +37,7 @@ import kotlinx.coroutines.withContext
 
 class TextOverlayActivity : ComponentActivity() {
 
+    private lateinit var prefsRepo: UserPreferencesRepository
     private val uiState = MutableStateFlow(OverlayUiState())
     private var currentSettings = AppSettings()
     private var sourceMediaUri: Uri? = null
@@ -53,7 +54,7 @@ class TextOverlayActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val prefsRepo = UserPreferencesRepository(applicationContext)
+        prefsRepo = UserPreferencesRepository(applicationContext)
         lifecycleScope.launch {
             currentSettings = prefsRepo.getSettings()
             val (bitmap, mediaUri) = resolveBitmapAndUri(intent)
@@ -66,9 +67,10 @@ class TextOverlayActivity : ComponentActivity() {
                 screenshot = bitmap,
                 isSecureScreen = false,
                 isScanning = true,
-                selectTextMode = true
+                selectTextMode = true,
+                granularity = currentSettings.selectionGranularity
             )
-            runOcr(bitmap, SelectionGranularity.LINE)
+            runOcr(bitmap, currentSettings.selectionGranularity)
         }
 
         setContent {
@@ -137,6 +139,7 @@ class TextOverlayActivity : ComponentActivity() {
             SelectionGranularity.PARAGRAPH -> SelectionGranularity.LINE
         }
         uiState.update { it.copy(granularity = next, selectedIds = emptySet(), isScanning = true) }
+        lifecycleScope.launch { prefsRepo.setSelectionGranularity(next) }
         val bitmap = uiState.value.screenshot ?: return
         runOcr(bitmap, next)
     }

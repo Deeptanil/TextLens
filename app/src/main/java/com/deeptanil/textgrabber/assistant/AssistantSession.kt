@@ -51,7 +51,7 @@ data class OverlayUiState(
     val isScanning: Boolean = true,
     val blocks: List<ExtractedTextBlock> = emptyList(),
     val selectTextMode: Boolean = true,
-    val granularity: SelectionGranularity = SelectionGranularity.LINE,
+    val granularity: SelectionGranularity = SelectionGranularity.PARAGRAPH,
     val selectedIds: Set<Int> = emptySet(),
     val copiedBannerVisible: Boolean = false
 )
@@ -155,6 +155,7 @@ class AssistantSession(context: Context) :
             currentSettings = prefsRepo.getSettings()
             uiState.value = OverlayUiState(
                 selectTextMode = true,
+                granularity = currentSettings.selectionGranularity,
                 isScanning = true
             )
             UpdateScheduler.triggerIfDue(context.applicationContext)
@@ -226,6 +227,7 @@ class AssistantSession(context: Context) :
             SelectionGranularity.PARAGRAPH -> SelectionGranularity.LINE
         }
         uiState.update { it.copy(granularity = next, selectedIds = emptySet(), isScanning = true) }
+        sessionScope.launch { prefsRepo.setSelectionGranularity(next) }
         val screenshot = uiState.value.screenshot
         if (screenshot != null) {
             runOcr(screenshot, next)
