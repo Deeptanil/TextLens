@@ -1,6 +1,6 @@
 # TextLens
 
-> TextLens is a lightweight, open-source Android utility built with Kotlin and Jetpack Compose that brings back the instant Google-Assistant-style "Select text" overlay without AccessibilityService, Root, or Shizuku.
+> TextLens brings back the classic Google Assistant screen overlay on Android: copy any on-screen text, translate pages in place across 100+ languages, scan QR codes, and hand off to Gemini without AccessibilityService, Root, or Shizuku.
 
 ## Core Facts
 - Platform: Android 8.0+ (API 26 to API 35), arm64-v8a & armeabi-v7a
@@ -18,7 +18,7 @@
 - Tap or drag to select text with remembered PARA / LINE / WORD granularity toggle (defaults to PARA)
 - Smart entity detection for URLs (OPEN), email addresses (MAIL), and phone numbers (CALL)
 - Direct screenshot + selected text sharing to Gemini
-- Built-in GitHub Releases auto-updater with automatic download/install initiation, local APK caching, and optional -beta channel
+- Built-in GitHub Releases auto-updater with resumable background downloads, local APK caching, and optional pre-release channel
 - Built-in Diagnostics with shareable logs and pre-filled GitHub Issue reporting
 
 ## Links

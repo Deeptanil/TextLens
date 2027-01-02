@@ -1,6 +1,6 @@
 # TextLens
 
-**Select and copy any text on your Android screen without `AccessibilityService`, Root, or background battery drain.**
+**Bring back the classic Google Assistant screen overlay: copy any on-screen text, translate pages in place across 100+ languages, and scan QR codes without `AccessibilityService`, Root, or background battery drain.**
 
 Website: **[textlens.deeptanil.in](https://textlens.deeptanil.in)** | Downloads: **[GitHub Releases](https://github.com/Deeptanil/TextLens/releases)**
 
@@ -66,4 +66,4 @@ TextLens solves this cleanly:
 - `x.x.1` (Patch): Minor updates, small improvements, and bug fixes.
 - `x.1.x` (Minor): Major feature updates, new UI, or new screens.
 - `1.x.x` (Major): Milestone releases.
-- `-beta` / `-beta.N`: Pre-release test builds (enable **Include pre-releases (-beta)** in app settings).
+- Pre-release test builds (enable **Include pre-releases** in app settings).

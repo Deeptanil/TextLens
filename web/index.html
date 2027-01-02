@@ -34,7 +34,7 @@
         "name": "TextLens",
         "operatingSystem": "Android 8.0+",
         "applicationCategory": "UtilitiesApplication",
-        "softwareVersion": "1.6.0",
+        "softwareVersion": "2.0.0",
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -162,7 +162,7 @@
           </svg>
         </span>
         <span class="brand-name">TEXTLENS</span>
-        <span class="version-pill" id="navVersionPill">v1.6.0</span>
+        <span class="version-pill" id="navVersionPill">v2.0.0</span>
       </div>
 
       <nav class="nav-links" aria-label="Primary">
@@ -196,11 +196,10 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <span class="kicker">ANDROID 8.0+ · ZERO ACCESSIBILITY · OFFLINE OCR</span>
-          <h1 class="hero-title">Grab any text on screen. Zero Accessibility.</h1>
+          <span class="kicker">CLASSIC GOOGLE ASSISTANT OVERLAY · ZERO ACCESSIBILITY</span>
+          <h1 class="hero-title">Bring back classic Google Assistant screen grab &amp; translate.</h1>
           <p class="hero-desc">
-            TextLens brings back the instant Google-Assistant-style "Select text" overlay without
-            <code>AccessibilityService</code>, Root, or Shizuku. Banking and payment apps never block you.
+            TextLens brings back the instant Google Assistant screen overlay: copy any on-screen text, translate pages in place across 100+ languages, scan QR codes, and hand off to Gemini, with zero <code>AccessibilityService</code>, Root, or battery drain.
           </p>
 
           <div class="hero-ctas">
@@ -554,11 +553,11 @@
 
           <details class="faq-item">
             <summary class="faq-question">
-              <span>How do app updates and -beta pre-releases work?</span>
+              <span>How do app updates and pre-releases work?</span>
               <span class="faq-toggle" aria-hidden="true">+</span>
             </summary>
             <div class="faq-answer">
-              TextLens checks GitHub Releases daily and on use. When an update is found, it downloads the signed APK automatically, starts the installer, and deletes obsolete cached APKs. You can opt into <code>-beta</code> builds in Settings.
+              TextLens checks GitHub Releases daily and on use. When an update is found, it downloads the signed APK in the background (with automatic resume on network drops), starts the installer, and deletes obsolete cached APKs. You can opt into pre-release builds in Settings.
             </div>
           </details>
 
@@ -585,7 +584,7 @@
 
         <div class="release-box">
           <div>
-            <div class="kicker" id="latestVersionTitle">LATEST RELEASE v1.6.0</div>
+            <div class="kicker" id="latestVersionTitle">LATEST RELEASE v2.0.0</div>
             <div class="card-body" id="latestVersionMeta" style="margin-top:4px;">
               Signed APK · Direct from GitHub Releases
             </div>
@@ -593,7 +592,7 @@
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
             <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;">
               <input type="checkbox" id="includeBetaToggle" />
-              <span>Include -beta</span>
+              <span>Include pre-releases</span>
             </label>
             <a class="btn btn-primary" id="latestDownloadBtn" href="https://github.com/Deeptanil/TextLens/releases/latest" target="_blank" rel="noopener">
               Download APK

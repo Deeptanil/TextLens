@@ -665,7 +665,7 @@ private fun MainDashboardScreen(
             )
 
             MonoSwitchRow(
-                title = "Include pre-releases (-beta)",
+                title = "Include pre-releases",
                 subtitle = "Test beta builds alongside stable releases",
                 checked = settings.includePrereleases,
                 onCheckedChange = {

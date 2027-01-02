@@ -291,6 +291,7 @@ object AppUpdater {
             connectTimeout = TIMEOUT_MS
             readTimeout = 30_000
             setRequestProperty("User-Agent", "TextLens-Android/${BuildConfig.VERSION_NAME}")
+            setRequestProperty("Accept-Encoding", "identity")
             if (existingBytes > 0L) {
                 setRequestProperty("Range", "bytes=$existingBytes-")
             }
@@ -314,7 +315,7 @@ object AppUpdater {
                 contentLen
             }
 
-            val buffer = ByteArray(16 * 1024)
+            val buffer = ByteArray(64 * 1024)
             var bytesReadTotal = if (isPartial) existingBytes else 0L
             var lastEmitMs = 0L
 
