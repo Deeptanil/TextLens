@@ -10,19 +10,21 @@
 - OCR Engine: Offline Google ML Kit Text Recognition (Latin) merged with native Android AssistStructure nodes
 
 ## Triggers
-1. Quick Settings Tile: Collapses status bar and captures the visible screen (or reads latest screenshot from MediaStore) while keeping Gemini as default assistant.
-2. Home Screen Widget: Minimal monochrome widget that opens the Android 14+ app picker to choose which app to capture.
+1. Quick Settings Tile: Collapses status bar and captures the visible screen via MediaProjection while keeping Gemini as default assistant. Silent with optional 1-time ADB PROJECT_MEDIA permission, or uses the standard system capture prompt.
+2. Home Screen Widget: Minimal monochrome 2x1 and 1x1 widgets that open the Android 14+ app picker to choose which app to capture.
 3. Default Digital Assistant & Share: Works via VoiceInteractionService on assistant gesture, or via Share -> TextLens from any screenshot.
 
 ## Key Features
-- Tap or drag to select text with live LINE / WORD granularity toggle
+- Tap or drag to select text with remembered PARA / LINE / WORD granularity toggle (defaults to PARA)
 - Smart entity detection for URLs (OPEN), email addresses (MAIL), and phone numbers (CALL)
 - Direct screenshot + selected text sharing to Gemini
-- Built-in GitHub Releases auto-updater with local APK caching and optional -beta channel
+- Built-in GitHub Releases auto-updater with automatic download/install initiation, local APK caching, and optional -beta channel
+- Built-in Diagnostics with shareable logs and pre-filled GitHub Issue reporting
 
 ## Links
 - Website: https://textlens.deeptanil.in
 - Source Code: https://github.com/Deeptanil/TextLens
 - Releases (Signed APK): https://github.com/Deeptanil/TextLens/releases
+- Issues: https://github.com/Deeptanil/TextLens/issues
 - Author: Deeptanil Sinha (https://deeptanil.in)
 - Technical Deep Dive: https://blog.deeptanil.in/posts/building-android-screen-text-grabber-without-accessibility

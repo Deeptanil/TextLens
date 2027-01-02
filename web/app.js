@@ -92,8 +92,27 @@
     });
   }
   if (granularityBtn) {
+    const modes = ["PARA", "LINE", "WORD"];
     granularityBtn.addEventListener("click", () => {
-      granularityBtn.textContent = granularityBtn.textContent === "LINE" ? "WORD" : "LINE";
+      const idx = modes.indexOf(granularityBtn.textContent.trim());
+      granularityBtn.textContent = modes[(idx + 1) % modes.length];
+    });
+  }
+
+  // Copy ADB command button in Guides section
+  const copyAdbBtn = document.getElementById("copyAdbBtn");
+  const adbCommandEl = document.getElementById("adbCommandText");
+  if (copyAdbBtn && adbCommandEl) {
+    copyAdbBtn.addEventListener("click", () => {
+      const cmd = adbCommandEl.textContent.trim();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(cmd).then(() => {
+          copyAdbBtn.textContent = "COPIED";
+          setTimeout(() => {
+            copyAdbBtn.textContent = "COPY";
+          }, 1500);
+        });
+      }
     });
   }
   updateDemoSelection();

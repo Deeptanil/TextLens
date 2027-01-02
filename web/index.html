@@ -34,7 +34,7 @@
         "name": "TextLens",
         "operatingSystem": "Android 8.0+",
         "applicationCategory": "UtilitiesApplication",
-        "softwareVersion": "1.4.1",
+        "softwareVersion": "1.6.0",
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -52,8 +52,9 @@
           "Zero AccessibilityService so banking and UPI apps never block it",
           "Dual extraction via AssistStructure and offline Google ML Kit OCR",
           "Quick Settings Tile and Home Screen Widget triggers while keeping Gemini as default assistant",
-          "Tap or drag text selection with LINE and WORD granularity toggle",
-          "Smart URL, email, and phone detection plus direct screenshot sharing to Gemini"
+          "Tap or drag text selection with remembered PARA, LINE, and WORD granularity toggle",
+          "Smart URL, email, and phone detection plus direct screenshot sharing to Gemini",
+          "Built-in GitHub Releases auto-updater and shareable Diagnostics / Bug Report"
         ]
       },
       {
@@ -72,7 +73,23 @@
             "name": "Can I keep Gemini as my default assistant and still use TextLens?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Add the TextLens Quick Settings Tile or Home Screen Widget, or use Share to TextLens from any Android screenshot while keeping Gemini on your power button."
+              "text": "Yes. Add the TextLens Quick Settings Tile or Home Screen Widget (2x1 or 1x1), or use Share to TextLens from any Android screenshot while keeping Gemini on your power button."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why does Quick Tile ask to capture my screen, and how do I make it instant?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Android requires confirmation for MediaProjection by default. Run adb shell appops set com.deeptanil.textgrabber PROJECT_MEDIA allow once from a computer (no root needed) and TextLens will capture silently with zero prompts."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is the difference between PARA, LINE, and WORD modes?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "PARA selects whole paragraphs at once (default), LINE selects individual lines, and WORD lets you tap or drag across single words. Your last choice is remembered."
             }
           },
           {
@@ -96,7 +113,15 @@
             "name": "How do updates work?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "TextLens checks GitHub Releases daily, lets you download and install signed APK updates inside the app, and removes obsolete cached APKs automatically."
+              "text": "TextLens checks GitHub Releases daily and on use, automatically downloads and starts the signed APK installer when an update is found, and removes obsolete cached APKs."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I report a bug or share logs?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Open TextLens -> Diagnostics at the bottom of the screen to share logs or open a pre-filled GitHub Issue with your device and app info."
             }
           }
         ]
@@ -137,13 +162,13 @@
           </svg>
         </span>
         <span class="brand-name">TEXTLENS</span>
-        <span class="version-pill" id="navVersionPill">v1.4.0</span>
+        <span class="version-pill" id="navVersionPill">v1.6.0</span>
       </div>
 
       <nav class="nav-links" aria-label="Primary">
         <a href="#features">Features</a>
         <a href="#triggers">Triggers</a>
-        <a href="#compare">Compare</a>
+        <a href="#guides">Guides</a>
         <a href="#faq">FAQ</a>
         <a href="#download">Download</a>
       </nav>
@@ -242,7 +267,7 @@
             <div class="assistant-sheet">
               <div class="sheet-top">
                 <span class="sheet-status">Tap or drag over text to select</span>
-                <button class="granularity-pill" id="demoGranularity" type="button">LINE</button>
+                <button class="granularity-pill" id="demoGranularity" type="button">PARA</button>
               </div>
               <div class="sheet-chips">
                 <button class="sheet-chip active" type="button">Select text</button>
@@ -292,7 +317,7 @@
             <p class="card-body">
               Merges native <code>AssistStructure</code> nodes with downscaled offline Google ML Kit OCR to grab text from images, WebViews, and Flutter apps.
             </p>
-            <span class="tag">Line / Word Toggle</span>
+            <span class="tag">Para / Line / Word</span>
           </div>
 
           <div class="card">
@@ -318,7 +343,7 @@
             </div>
             <h3 class="card-title">GitHub Auto-Updater</h3>
             <p class="card-body">
-              Checks GitHub Releases daily, caches the signed APK locally with Download / Install states, and automatically cleans up obsolete cached APKs.
+              Checks GitHub Releases daily and on use, automatically downloads and starts the signed APK installer, and cleans up obsolete cached APKs.
             </p>
             <span class="tag">Beta Opt-In</span>
           </div>
@@ -342,7 +367,7 @@
             </div>
             <h3 class="card-title">Quick Settings Tile</h3>
             <p class="card-body">
-              Keep Gemini on your power/corner gesture. Swipe down Quick Settings and tap <strong>TextLens</strong> to collapse the shade and capture the visible screen (or grab your latest screenshot).
+              Keep Gemini on your power/corner gesture. Swipe down Quick Settings and tap <strong>TextLens</strong> to collapse the shade and capture the visible screen (silent with optional ADB permission).
             </p>
             <span class="tag">Keep Gemini Default</span>
           </div>
@@ -353,9 +378,9 @@
             </div>
             <h3 class="card-title">Home Screen Widget</h3>
             <p class="card-body">
-              Pin the minimal monochrome <strong>TextLens</strong> widget to your home screen. On Android 14+, tapping it opens the system app picker so you can choose the exact app to capture.
+              Pin the minimal monochrome <strong>2x1</strong> or <strong>1x1</strong> TextLens widget to your home screen. On Android 14+, tapping it opens the system app picker so you can choose the exact app to capture.
             </p>
-            <span class="tag">App Picker</span>
+            <span class="tag">2x1 &amp; 1x1 App Picker</span>
           </div>
 
           <div class="card">
@@ -425,37 +450,158 @@
       </div>
     </section>
 
-    <!-- FAQ (AEO / GEO) -->
-    <section class="section" id="faq">
+    <!-- Guides & Help -->
+    <section class="section" id="guides">
       <div class="container">
-        <span class="kicker">04 FAQ</span>
-        <h2 class="section-title">Common questions.</h2>
+        <span class="kicker">04 GUIDES &amp; HELP</span>
+        <h2 class="section-title">Setup in under a minute.</h2>
+        <p class="section-sub">
+          Everything you need to configure triggers, enable 1-tap silent Quick Tile capture, and troubleshoot OEM restrictions.
+        </p>
 
         <div class="grid-2">
           <div class="card">
-            <h3 class="card-title">Does TextLens use AccessibilityService?</h3>
-            <p class="card-body">
-              No. TextLens never declares <code>BIND_ACCESSIBILITY_SERVICE</code>. Banking, UPI, and enterprise apps never flag or block it.
-            </p>
+            <div class="card-head">
+              <span class="card-index">GUIDE 01</span>
+            </div>
+            <h3 class="card-title">Quick Start Checklist</h3>
+            <ol class="guide-steps">
+              <li>Download and install the signed <strong>TextLens APK</strong> below.</li>
+              <li>Open TextLens and complete the <strong>Setup</strong> checklist (Quick Tile, Widget, or Default Digital Assistant).</li>
+              <li>Enable <strong>Allow from this source</strong> if Android asks before installing future in-app updates.</li>
+            </ol>
           </div>
+
           <div class="card">
-            <h3 class="card-title">Can I keep Gemini as my default assistant?</h3>
+            <div class="card-head">
+              <span class="card-index">GUIDE 02 · OPTIONAL (NO ROOT)</span>
+            </div>
+            <h3 class="card-title">Instant Quick Tile Capture via ADB</h3>
             <p class="card-body">
-              Yes. Use the Quick Settings Tile, Home Screen Widget, or Share to TextLens from any screenshot while keeping Gemini on your power button.
+              By default, Android shows a "Start recording or casting" prompt for screen capture. Run this command once from your computer with USB debugging enabled to make Quick Tile capture instant and silent:
+            </p>
+            <div class="cmd-box">
+              <code id="adbCommandText">adb shell appops set com.deeptanil.textgrabber PROJECT_MEDIA allow</code>
+              <button class="btn btn-outline btn-sm" id="copyAdbBtn" type="button">COPY</button>
+            </div>
+            <p class="card-body" style="margin-top:10px;">
+              TextLens automatically detects this in Settings and shows <strong>Instant capture (ADB): Active</strong>.
             </p>
           </div>
+
           <div class="card">
-            <h3 class="card-title">Does it work offline and save battery?</h3>
-            <p class="card-body">
-              Yes. Google ML Kit OCR runs completely offline on-device and TextLens executes only when triggered, keeping idle battery drain near zero.
-            </p>
+            <div class="card-head">
+              <span class="card-index">GUIDE 03</span>
+            </div>
+            <h3 class="card-title">Selection Modes &amp; Smart Actions</h3>
+            <ol class="guide-steps">
+              <li>Tap the granularity pill (<strong>PARA</strong>, <strong>LINE</strong>, or <strong>WORD</strong>) in the bottom sheet to switch selection size. Your last mode is saved.</li>
+              <li>Tap any block or drag across multiple blocks to select, then tap <strong>Copy</strong> or <strong>Copy all</strong>.</li>
+              <li>Links, phone numbers, and emails show <strong>OPEN</strong>, <strong>CALL</strong>, or <strong>MAIL</strong> buttons. Tap <strong>Ask Gemini</strong> to send the screenshot + selected text to Gemini.</li>
+            </ol>
           </div>
+
           <div class="card">
-            <h3 class="card-title">How do updates work?</h3>
-            <p class="card-body">
-              TextLens checks GitHub Releases daily, caches the signed APK locally with Download and Install controls, and cleans up old cached APKs automatically.
-            </p>
+            <div class="card-head">
+              <span class="card-index">GUIDE 04</span>
+            </div>
+            <h3 class="card-title">OEM Reliability &amp; Bug Reports</h3>
+            <ol class="guide-steps">
+              <li><strong>Samsung (One UI):</strong> Settings -> Apps -> TextLens -> Battery -> <strong>Unrestricted</strong>.</li>
+              <li><strong>Xiaomi / HyperOS:</strong> Enable <strong>Autostart</strong> and <strong>Display pop-up windows while running in the background</strong>.</li>
+              <li><strong>Need help?</strong> Scroll to <strong>Diagnostics</strong> inside TextLens to tap <strong>Share Logs</strong> or <strong>Report Issue</strong> with a pre-filled GitHub template.</li>
+            </ol>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ (AEO / GEO) -->
+    <section class="section" id="faq">
+      <div class="container">
+        <span class="kicker">05 FAQ</span>
+        <h2 class="section-title">Common questions.</h2>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary class="faq-question">
+              <span>Does TextLens use AccessibilityService?</span>
+              <span class="faq-toggle" aria-hidden="true">+</span>
+            </summary>
+            <div class="faq-answer">
+              No. TextLens never declares <code>BIND_ACCESSIBILITY_SERVICE</code>. Banking, UPI, and enterprise apps will never ask you to turn it off.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-question">
+              <span>Can I keep Gemini as my default assistant?</span>
+              <span class="faq-toggle" aria-hidden="true">+</span>
+            </summary>
+            <div class="faq-answer">
+              Yes. Add the TextLens Quick Settings Tile or Home Screen Widget (<code>2x1</code> or <code>1x1</code>), or tap <strong>Share -> TextLens</strong> from any screenshot while keeping Gemini on your power button.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-question">
+              <span>Why does Quick Tile show a screen capture prompt, and how do I skip it?</span>
+              <span class="faq-toggle" aria-hidden="true">+</span>
+            </summary>
+            <div class="faq-answer">
+              Android requires user confirmation for <code>MediaProjection</code> unless <code>PROJECT_MEDIA</code> is granted via ADB. Run <code>adb shell appops set com.deeptanil.textgrabber PROJECT_MEDIA allow</code> once (no root required) and Quick Tile captures silently.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-question">
+              <span>What is the difference between PARA, LINE, and WORD modes?</span>
+              <span class="faq-toggle" aria-hidden="true">+</span>
+            </summary>
+            <div class="faq-answer">
+              <strong>PARA</strong> selects full paragraphs (default for new users), <strong>LINE</strong> selects individual lines, and <strong>WORD</strong> lets you tap or drag over single words. TextLens remembers your last chosen mode.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-question">
+              <span>What happens on banking or DRM (FLAG_SECURE) screens?</span>
+              <span class="faq-toggle" aria-hidden="true">+</span>
+            </summary>
+            <div class="faq-answer">
+              Android intentionally passes <code>null</code> for protected screenshots. TextLens handles this cleanly without crashing and falls back to native <code>AssistStructure</code> text when available.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-question">
+              <span>Does it work offline and save battery?</span>
+              <span class="faq-toggle" aria-hidden="true">+</span>
+            </summary>
+            <div class="faq-answer">
+              Yes. Google ML Kit Latin OCR runs 100% offline on-device and TextLens executes only when triggered, keeping idle battery drain near zero.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-question">
+              <span>How do app updates and -beta pre-releases work?</span>
+              <span class="faq-toggle" aria-hidden="true">+</span>
+            </summary>
+            <div class="faq-answer">
+              TextLens checks GitHub Releases daily and on use. When an update is found, it downloads the signed APK automatically, starts the installer, and deletes obsolete cached APKs. You can opt into <code>-beta</code> builds in Settings.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-question">
+              <span>Something isn't working. How do I share logs or report a bug?</span>
+              <span class="faq-toggle" aria-hidden="true">+</span>
+            </summary>
+            <div class="faq-answer">
+              Open TextLens and scroll to <strong>Diagnostics</strong> at the bottom. Tap <strong>Share Logs</strong> to export recent activity or <strong>Report Issue</strong> to open a pre-filled GitHub Issue with your device and app details.
+            </div>
+          </details>
         </div>
       </div>
     </section>
@@ -463,7 +609,7 @@
     <!-- Downloads & OEM Tips -->
     <section class="section" id="download">
       <div class="container">
-        <span class="kicker">05 DOWNLOAD</span>
+        <span class="kicker">06 DOWNLOAD</span>
         <h2 class="section-title">Get the signed APK.</h2>
         <p class="section-sub">
           Standalone, R8-minified, signed Android APK (Android 8.0+ / arm64-v8a &amp; armeabi-v7a).
@@ -471,7 +617,7 @@
 
         <div class="release-box">
           <div>
-            <div class="kicker" id="latestVersionTitle">LATEST RELEASE v1.4.0</div>
+            <div class="kicker" id="latestVersionTitle">LATEST RELEASE v1.6.0</div>
             <div class="card-body" id="latestVersionMeta" style="margin-top:4px;">
               Signed APK · Direct from GitHub Releases
             </div>
@@ -516,9 +662,12 @@
   <footer class="footer">
     <div class="container footer-inner">
       <span>TEXTLENS · OPEN-SOURCE ANDROID UTILITY</span>
-      <div style="display:flex;gap:16px;">
+      <div style="display:flex;gap:16px;flex-wrap:wrap;">
+        <a href="#guides">GUIDES</a>
+        <a href="#faq">FAQ</a>
         <a href="/llms.txt">LLMS.TXT</a>
         <a href="https://github.com/Deeptanil/TextLens" target="_blank" rel="noopener">GITHUB</a>
+        <a href="https://github.com/Deeptanil/TextLens/issues" target="_blank" rel="noopener">ISSUES</a>
         <a href="https://github.com/Deeptanil/TextLens/releases" target="_blank" rel="noopener">RELEASES</a>
         <a href="https://deeptanil.in" target="_blank" rel="noopener">DEEPTANIL.IN</a>
       </div>
