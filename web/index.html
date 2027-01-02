@@ -3,14 +3,128 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TextLens | Lightweight Screen Text Grabber for Android</title>
-  <meta name="description" content="Classic Google-Assistant-style on-screen text grabber for Android with zero AccessibilityService, offline ML Kit OCR, Quick Settings Tile, and Home Screen Widget." />
+  <title>TextLens | Grab Any Screen Text on Android Without AccessibilityService</title>
+  <meta name="description" content="TextLens is a lightweight Android app that restores the instant Assistant Select Text overlay using VoiceInteractionService, offline ML Kit OCR, Quick Settings Tile, and Home Screen Widget without AccessibilityService." />
+  <meta name="keywords" content="TextLens, Android text grabber, select text on screen Android, VoiceInteractionService, ML Kit OCR offline, no AccessibilityService, banking safe screen OCR, Quick Settings tile screen capture" />
+  <meta name="author" content="Deeptanil Sinha" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <link rel="canonical" href="https://textlens.deeptanil.in/" />
+  <meta property="og:site_name" content="TextLens" />
   <meta property="og:title" content="TextLens | Grab Any Screen Text. Zero Accessibility." />
   <meta property="og:description" content="Lightweight Android text grabber using VoiceInteractionService, Quick Settings Tile, and offline ML Kit OCR. Safe for banking and payment apps." />
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://textlens.deeptanil.in" />
+  <meta property="og:url" content="https://textlens.deeptanil.in/" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="TextLens | Grab Any Screen Text. Zero Accessibility." />
+  <meta name="twitter:description" content="Instant on-screen text selection on Android without AccessibilityService, Root, or Shizuku." />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/styles.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "name": "TextLens",
+        "url": "https://textlens.deeptanil.in/",
+        "description": "Lightweight Android screen text grabber without AccessibilityService."
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "TextLens",
+        "operatingSystem": "Android 8.0+",
+        "applicationCategory": "UtilitiesApplication",
+        "softwareVersion": "1.4.1",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "downloadUrl": "https://github.com/Deeptanil/TextLens/releases/latest",
+        "url": "https://textlens.deeptanil.in/",
+        "codeRepository": "https://github.com/Deeptanil/TextLens",
+        "author": {
+          "@type": "Person",
+          "name": "Deeptanil Sinha",
+          "url": "https://deeptanil.in"
+        },
+        "featureList": [
+          "Zero AccessibilityService so banking and UPI apps never block it",
+          "Dual extraction via AssistStructure and offline Google ML Kit OCR",
+          "Quick Settings Tile and Home Screen Widget triggers while keeping Gemini as default assistant",
+          "Tap or drag text selection with LINE and WORD granularity toggle",
+          "Smart URL, email, and phone detection plus direct screenshot sharing to Gemini"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Does TextLens use AccessibilityService?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. TextLens never declares BIND_ACCESSIBILITY_SERVICE. Banking, UPI, and enterprise apps will not flag or block it."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I keep Gemini as my default assistant and still use TextLens?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Add the TextLens Quick Settings Tile or Home Screen Widget, or use Share to TextLens from any Android screenshot while keeping Gemini on your power button."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does TextLens work offline and drain battery in the background?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "TextLens bundles offline Google ML Kit Latin text recognition and runs only when triggered, resulting in ~0% idle battery drain."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What happens on banking or DRM protected screens?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Android passes null for FLAG_SECURE screenshots. TextLens handles null screenshots cleanly without crashing and falls back to AssistStructure when available."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do updates work?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "TextLens checks GitHub Releases daily, lets you download and install signed APK updates inside the app, and removes obsolete cached APKs automatically."
+            }
+          }
+        ]
+      },
+      {
+        "@type": "HowTo",
+        "name": "How to grab screen text on Android without AccessibilityService using TextLens",
+        "step": [
+          {
+            "@type": "HowToStep",
+            "name": "Install signed TextLens APK",
+            "text": "Download and install the latest signed APK from GitHub Releases."
+          },
+          {
+            "@type": "HowToStep",
+            "name": "Choose a trigger",
+            "text": "Add the Quick Settings Tile to keep Gemini as your default assistant, pin the Home Screen Widget, or set TextLens as Default Digital Assistant."
+          },
+          {
+            "@type": "HowToStep",
+            "name": "Tap or drag to copy",
+            "text": "Trigger TextLens on any screen, tap or drag over detected text lines or words, and copy, search, open links, or share the screen to Gemini."
+          }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header class="topbar">
@@ -30,6 +144,7 @@
         <a href="#features">Features</a>
         <a href="#triggers">Triggers</a>
         <a href="#compare">Compare</a>
+        <a href="#faq">FAQ</a>
         <a href="#download">Download</a>
       </nav>
 
@@ -310,10 +425,45 @@
       </div>
     </section>
 
+    <!-- FAQ (AEO / GEO) -->
+    <section class="section" id="faq">
+      <div class="container">
+        <span class="kicker">04 FAQ</span>
+        <h2 class="section-title">Common questions.</h2>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3 class="card-title">Does TextLens use AccessibilityService?</h3>
+            <p class="card-body">
+              No. TextLens never declares <code>BIND_ACCESSIBILITY_SERVICE</code>. Banking, UPI, and enterprise apps never flag or block it.
+            </p>
+          </div>
+          <div class="card">
+            <h3 class="card-title">Can I keep Gemini as my default assistant?</h3>
+            <p class="card-body">
+              Yes. Use the Quick Settings Tile, Home Screen Widget, or Share to TextLens from any screenshot while keeping Gemini on your power button.
+            </p>
+          </div>
+          <div class="card">
+            <h3 class="card-title">Does it work offline and save battery?</h3>
+            <p class="card-body">
+              Yes. Google ML Kit OCR runs completely offline on-device and TextLens executes only when triggered, keeping idle battery drain near zero.
+            </p>
+          </div>
+          <div class="card">
+            <h3 class="card-title">How do updates work?</h3>
+            <p class="card-body">
+              TextLens checks GitHub Releases daily, caches the signed APK locally with Download and Install controls, and cleans up old cached APKs automatically.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Downloads & OEM Tips -->
     <section class="section" id="download">
       <div class="container">
-        <span class="kicker">04 DOWNLOAD</span>
+        <span class="kicker">05 DOWNLOAD</span>
         <h2 class="section-title">Get the signed APK.</h2>
         <p class="section-sub">
           Standalone, R8-minified, signed Android APK (Android 8.0+ / arm64-v8a &amp; armeabi-v7a).
@@ -367,6 +517,7 @@
     <div class="container footer-inner">
       <span>TEXTLENS · OPEN-SOURCE ANDROID UTILITY</span>
       <div style="display:flex;gap:16px;">
+        <a href="/llms.txt">LLMS.TXT</a>
         <a href="https://github.com/Deeptanil/TextLens" target="_blank" rel="noopener">GITHUB</a>
         <a href="https://github.com/Deeptanil/TextLens/releases" target="_blank" rel="noopener">RELEASES</a>
         <a href="https://deeptanil.in" target="_blank" rel="noopener">DEEPTANIL.IN</a>
