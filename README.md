@@ -6,6 +6,18 @@ Website: **[textlens.deeptanil.in](https://textlens.deeptanil.in)** | Downloads:
 
 ---
 
+## Screenshots
+
+| Capture Overlay | Minimal Monochrome App |
+| :---: | :---: |
+| <img src="docs/screenshots/01-overlay.jpg" alt="TextLens capture overlay" width="280" /> | <img src="docs/screenshots/02-app.jpg" alt="TextLens app settings" width="280" /> |
+
+<p align="center">
+  <img src="docs/screenshots/03-website.jpg" alt="TextLens website at textlens.deeptanil.in" width="760" />
+</p>
+
+---
+
 ## Why TextLens?
 
 When Google replaced Google Assistant with Gemini, the instant **"Select text"** overlay disappeared. Most third-party text grabbers use `AccessibilityService`, which causes banking, UPI, and enterprise apps to lock you out until you disable it.
@@ -16,20 +28,19 @@ TextLens solves this cleanly:
 - **Works Offline:** Uses Android's `AssistStructure` + bundled Google ML Kit Latin OCR (~20 MB signed APK).
 - **Paragraph, Line, or Word Selection:** Switch between `PARA`, `LINE`, and `WORD` modes on the fly (remembers your last choice).
 - **Smart Actions + Gemini:** Auto-detects URLs (`OPEN`), emails (`MAIL`), and phone numbers (`CALL`), or sends the captured screen + selected text straight to Gemini.
-- **Built-in Auto-Updater:** Checks GitHub Releases daily and on use, downloads signed APKs with live progress, and cleans up old cached APKs automatically.
+- **Built-in Auto-Updater:** Checks GitHub Releases daily and on every use, downloads signed APKs with live progress, and cleans up old cached APKs automatically.
 
 ---
 
 ## 3 Ways to Trigger TextLens
 
 1. **Quick Settings Tile (Keep Gemini as Default Assistant):**
-   - Swipe down your status bar and tap **TextLens**.
-   - **Capture mode:** Takes a screenshot directly. *(Optional: run the one-time ADB command below to skip Android's capture dialog.)*
-   - **Screenshot mode:** Reads a screenshot you just took (last 30s) or works with **Share -> TextLens** from any screenshot.
+   - Swipe down your status bar and tap **TextLens** to capture the visible screen.
+   - If you run the optional 1-time ADB command below, TextLens captures silently with zero confirmation dialogs.
 2. **Home Screen Widget (`TextLens` or `TextLens (1x1)`):**
    - Tap the monochrome widget on your home screen to pick the exact app you want to grab text from (Android 14+).
-3. **Default Digital Assistant:**
-   - Set TextLens as your system Digital Assistant for instant 1-gesture capture on any screen, with 1-tap **Ask Gemini** whenever you want Gemini.
+3. **Default Digital Assistant & Share:**
+   - Set TextLens as your system Digital Assistant for instant 1-gesture capture, or tap **Share -> TextLens** from any screenshot.
 
 ---
 

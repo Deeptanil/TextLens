@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -127,7 +128,11 @@ class TextOverlayActivity : ComponentActivity() {
             }
             if (sharedUri != null) {
                 val bmp = withContext(Dispatchers.IO) {
-                    ScreenshotGrabber.loadFromUri(this@TextOverlayActivity, sharedUri)
+                    runCatching {
+                        contentResolver.openInputStream(sharedUri)?.use { stream ->
+                            BitmapFactory.decodeStream(stream)
+                        }
+                    }.getOrNull()
                 }
                 return bmp to sharedUri
             }

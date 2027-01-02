@@ -77,11 +77,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.deeptanil.textgrabber.capture.ScreenCaptureActivity
-import com.deeptanil.textgrabber.capture.ScreenshotGrabber
 import com.deeptanil.textgrabber.capture.TextGrabTileService
 import com.deeptanil.textgrabber.capture.TextLensWidgetProvider
 import com.deeptanil.textgrabber.data.AppSettings
-import com.deeptanil.textgrabber.data.TileCaptureMode
 import com.deeptanil.textgrabber.data.UserPreferencesRepository
 import com.deeptanil.textgrabber.ui.MonochromePermissionDialog
 import com.deeptanil.textgrabber.ui.PermissionDialogRequest
@@ -165,14 +163,6 @@ private fun TextLensRoot(prefsRepo: UserPreferencesRepository) {
         scope.launch { prefsRepo.setUpdateNotificationsEnabled(granted) }
     }
 
-    val mediaPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            scope.launch { prefsRepo.setTileMode(TileCaptureMode.SCREENSHOT) }
-        }
-    }
-
     LaunchedEffect(Unit) {
         UpdateScheduler.triggerIfDue(context.applicationContext)
     }
@@ -210,9 +200,6 @@ private fun TextLensRoot(prefsRepo: UserPreferencesRepository) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
-            },
-            onRequestMediaPermission = {
-                mediaPermissionLauncher.launch(ScreenshotGrabber.requiredPermission())
             }
         )
     }
@@ -232,8 +219,7 @@ private fun MainDashboardScreen(
     prefsRepo: UserPreferencesRepository,
     onOpenSetup: () -> Unit,
     onRequestPermissionDialog: (PermissionDialogRequest) -> Unit,
-    onRequestNotificationPermission: () -> Unit,
-    onRequestMediaPermission: () -> Unit
+    onRequestNotificationPermission: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -578,150 +564,51 @@ private fun MainDashboardScreen(
             // QUICK TILE & BEHAVIOR SECTION
             SectionLabel("QUICK TILE & BEHAVIOR")
 
-            Text(
-                text = "QUICK TILE MODE",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    letterSpacing = 1.2.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                color = mono.muted
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                listOf(
-                    TileCaptureMode.CAPTURE to "CAPTURE",
-                    TileCaptureMode.SCREENSHOT to "SCREENSHOT"
-                ).forEach { (mode, label) ->
-                    val selected = settings.tileMode == mode
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(36.dp)
-                            .background(if (selected) mono.fg else mono.bg, sharp)
-                            .border(1.dp, if (selected) mono.fg else mono.border, sharp)
-                            .clickable {
-                                if (mode == TileCaptureMode.SCREENSHOT && !ScreenshotGrabber.hasMediaPermission(context)) {
-                                    onRequestPermissionDialog(
-                                        PermissionDialogRequest(
-                                            icon = AppIcons.SelectAll,
-                                            label = "Media Access",
-                                            title = "Read Latest Screenshot",
-                                            description = "Skips the screen-capture prompt by reading your latest screenshot (or Share -> TextLens directly from any screenshot).",
-                                            confirmLabel = "Allow",
-                                            onConfirm = onRequestMediaPermission
-                                        )
-                                    )
-                                } else {
-                                    scope.launch { prefsRepo.setTileMode(mode) }
-                                }
-                            },
-                        contentAlignment = Alignment.Center
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(
+                        text = if (status.instantCaptureGranted) {
+                            "Instant capture (ADB): Active"
+                        } else {
+                            "Instant capture (ADB): Optional"
+                        },
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = mono.fg
+                    )
+                    Text(
+                        text = if (status.instantCaptureGranted) {
+                            "Quick Tile captures silently with zero dialogs"
+                        } else {
+                            "Run once via ADB to skip Android's capture prompt"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = mono.muted
+                    )
+                }
+                if (!status.instantCaptureGranted) {
+                    OutlinedButton(
+                        onClick = { copyAdbInstantCaptureCommand(context) },
+                        shape = sharp,
+                        border = BorderStroke(1.dp, mono.border),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier.height(32.dp)
                     ) {
                         Text(
-                            text = label,
+                            text = "COPY ADB",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                letterSpacing = 0.9.sp,
+                                letterSpacing = 0.8.sp,
                                 fontWeight = FontWeight.SemiBold
                             ),
-                            color = if (selected) mono.bg else mono.fg
-                        )
-                    }
-                }
-            }
-
-            if (settings.tileMode == TileCaptureMode.CAPTURE) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                        Text(
-                            text = if (status.instantCaptureGranted) {
-                                "Instant capture (ADB): Active"
-                            } else {
-                                "Instant capture (ADB): Optional"
-                            },
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                             color = mono.fg
                         )
-                        Text(
-                            text = if (status.instantCaptureGranted) {
-                                "Quick Tile skips Android's capture dialog"
-                            } else {
-                                "Run once via ADB to skip Android's capture dialog"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = mono.muted
-                        )
-                    }
-                    if (!status.instantCaptureGranted) {
-                        OutlinedButton(
-                            onClick = { copyAdbInstantCaptureCommand(context) },
-                            shape = sharp,
-                            border = BorderStroke(1.dp, mono.border),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                            modifier = Modifier.height(32.dp)
-                        ) {
-                            Text(
-                                text = "COPY ADB",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    letterSpacing = 0.8.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = mono.fg
-                            )
-                        }
                     }
                 }
-            } else if (settings.tileMode == TileCaptureMode.SCREENSHOT) {
-                if (!status.instantCaptureGranted) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        shape = sharp,
-                        color = mono.surface,
-                        border = BorderStroke(1.dp, mono.border)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = "Screenshot mode only reads screenshots taken in the last 30s. For instant 1-tap screen capture without taking a screenshot first, use Capture mode with the 1-time ADB setup.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = mono.muted
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = { copyAdbInstantCaptureCommand(context) },
-                                shape = sharp,
-                                border = BorderStroke(1.dp, mono.border),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                modifier = Modifier.height(30.dp)
-                            ) {
-                                Text(
-                                    text = "COPY ADB COMMAND",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        letterSpacing = 0.8.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    color = mono.fg
-                                )
-                            }
-                        }
-                    }
-                }
-                MonoSwitchRow(
-                    title = "Delete screenshot after grab",
-                    subtitle = "Auto-remove the temporary screenshot when done",
-                    checked = settings.deleteScreenshotAfterGrab,
-                    onCheckedChange = { scope.launch { prefsRepo.setDeleteScreenshotAfterGrab(it) } }
-                )
             }
 
             Spacer(modifier = Modifier.height(6.dp))

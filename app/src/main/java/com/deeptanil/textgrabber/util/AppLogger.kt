@@ -10,7 +10,6 @@ import android.os.Process
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.deeptanil.textgrabber.BuildConfig
-import com.deeptanil.textgrabber.capture.ScreenshotGrabber
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -74,7 +73,6 @@ object AppLogger {
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT})")
             appendLine("Default Assistant: $isAssistant")
             appendLine("ADB PROJECT_MEDIA: $hasAdb")
-            appendLine("Media Permission: full=${ScreenshotGrabber.hasFullMediaPermission(context)}, limited=${ScreenshotGrabber.hasLimitedMediaPermission(context)}")
             appendLine("Battery Unrestricted: $batteryUnrestricted")
         }.trim()
     }
