@@ -561,57 +561,8 @@ private fun MainDashboardScreen(
 
             HorizontalDivider(color = mono.border)
 
-            // QUICK TILE & BEHAVIOR SECTION
-            SectionLabel("QUICK TILE & BEHAVIOR")
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                    Text(
-                        text = if (status.instantCaptureGranted) {
-                            "Instant capture (ADB): Active"
-                        } else {
-                            "Instant capture (ADB): Optional"
-                        },
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = mono.fg
-                    )
-                    Text(
-                        text = if (status.instantCaptureGranted) {
-                            "Quick Tile captures silently with zero dialogs"
-                        } else {
-                            "Run once via ADB to skip Android's capture prompt"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = mono.muted
-                    )
-                }
-                if (!status.instantCaptureGranted) {
-                    OutlinedButton(
-                        onClick = { copyAdbInstantCaptureCommand(context) },
-                        shape = sharp,
-                        border = BorderStroke(1.dp, mono.border),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        modifier = Modifier.height(32.dp)
-                    ) {
-                        Text(
-                            text = "COPY ADB",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                letterSpacing = 0.8.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = mono.fg
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
+            // BEHAVIOR SECTION
+            SectionLabel("BEHAVIOR")
 
             MonoSwitchRow(
                 title = "Auto-dismiss after copy",

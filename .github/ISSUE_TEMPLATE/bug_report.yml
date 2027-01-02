@@ -8,6 +8,10 @@ body:
     attributes:
       label: What happened?
       description: Briefly describe the issue and steps to reproduce it.
+      placeholder: |
+        1. Triggered TextLens using (Quick Settings Tile / Widget / Default Assistant / Share)
+        2. Expected: ...
+        3. Actual: ...
     validations:
       required: true
   - type: textarea
@@ -15,10 +19,15 @@ body:
     attributes:
       label: Device & App Environment
       description: Auto-filled when opened from inside TextLens.
+      placeholder: |
+        Device: e.g. Pixel 8 / Galaxy S24 / Xiaomi 14
+        Android Version: e.g. Android 15 (One UI 7 / HyperOS 2)
+        TextLens Version: e.g. v1.6.0
       render: text
   - type: textarea
     id: logs
     attributes:
       label: Recent Logs
       description: Optional diagnostic logs (contains no screen text or screenshots).
+      placeholder: "Paste logs from TextLens -> Diagnostics -> Share Logs (optional)"
       render: text
