@@ -24,13 +24,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,7 +41,8 @@ data class SetupStatus(
     val notificationsGranted: Boolean,
     val canInstallPackages: Boolean,
     val ignoringBatteryOptimizations: Boolean,
-    val instantCaptureGranted: Boolean = false
+    val instantCaptureGranted: Boolean = false,
+    val usageAccessGranted: Boolean = false
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -57,6 +55,8 @@ fun SetupScreen(
     onRequestNotifications: () -> Unit,
     onOpenInstallPermission: () -> Unit,
     onOpenBatterySettings: () -> Unit,
+    onOpenUsageAccess: () -> Unit,
+    onOpenAppInfo: () -> Unit,
     onCopyAdbCommand: () -> Unit,
     onComplete: () -> Unit
 ) {
@@ -80,10 +80,10 @@ fun SetupScreen(
                 color = mono.muted
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "Configure access",
+                text = "Quick setup",
                 style = MaterialTheme.typography.headlineLarge.copy(
                     fontWeight = FontWeight.Medium,
                     letterSpacing = (-0.8).sp
@@ -91,140 +91,165 @@ fun SetupScreen(
                 color = mono.fg
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "Zero AccessibilityService. Zero Root. Runs only when you trigger the system Assistant gesture.",
+                text = "Zero AccessibilityService. Zero Root. Enable only what you need.",
                 style = MaterialTheme.typography.bodySmall,
                 color = mono.muted
             )
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(20.dp))
+            SetupGroupLabel("RECOMMENDED")
             HorizontalDivider(color = mono.border)
 
-            SetupStepItem(
-                index = "01",
-                icon = AppIcons.Battery,
+            CompactSetupRow(
                 title = "Unrestricted Battery",
-                badge = if (status.ignoringBatteryOptimizations) "READY" else "RECOMMENDED",
+                subtitle = "Prevents Samsung/Xiaomi from delaying Quick Tile launches.",
+                actionLabel = if (status.ignoringBatteryOptimizations) "READY" else "ALLOW",
                 isDone = status.ignoringBatteryOptimizations,
-                description = "Prevents Samsung and Xiaomi devices from delaying Quick Settings Tile or Assistant launches.",
-                actionLabel = if (status.ignoringBatteryOptimizations) "UNRESTRICTED" else "CONFIGURE",
                 onAction = onOpenBatterySettings
             )
 
             HorizontalDivider(color = mono.border)
 
-            SetupStepItem(
-                index = "02",
-                icon = AppIcons.Shield,
+            CompactSetupRow(
                 title = "Instant Capture (ADB)",
-                badge = if (status.instantCaptureGranted) "READY" else "RECOMMENDED",
+                subtitle = "Skips Android's screen capture confirmation dialog.",
+                actionLabel = if (status.instantCaptureGranted) "ACTIVE" else "COPY ADB",
                 isDone = status.instantCaptureGranted,
-                description = "One-time ADB permission so the Quick Settings Tile captures the screen instantly with zero confirmation dialogs.",
-                actionLabel = if (status.instantCaptureGranted) "ACTIVE" else "COPY ADB COMMAND",
                 actionEnabled = !status.instantCaptureGranted,
                 onAction = onCopyAdbCommand
             )
 
             HorizontalDivider(color = mono.border)
 
-            SetupStepItem(
-                index = "03",
-                icon = AppIcons.Notification,
-                title = "Update Notifications",
-                badge = if (status.notificationsGranted) "READY" else "OPTIONAL",
-                isDone = status.notificationsGranted,
-                description = "Notifies you when a background GitHub release finishes caching and is ready to install.",
-                actionLabel = if (status.notificationsGranted) "GRANTED" else "ALLOW",
-                actionEnabled = !status.notificationsGranted,
-                onAction = onRequestNotifications
-            )
-
-            HorizontalDivider(color = mono.border)
-
-            SetupStepItem(
-                index = "04",
-                icon = AppIcons.Download,
-                title = "Install App Updates",
-                badge = if (status.canInstallPackages) "READY" else "OPTIONAL",
-                isDone = status.canInstallPackages,
-                description = "Permits installing cached signed APK updates directly from TextLens without manual file browsing.",
-                actionLabel = if (status.canInstallPackages) "ALLOWED" else "ENABLE",
-                actionEnabled = !status.canInstallPackages,
-                onAction = onOpenInstallPermission
-            )
-
-            HorizontalDivider(color = mono.border)
-
-            SetupStepItem(
-                index = "05",
-                icon = AppIcons.Assistant,
-                title = "Default Digital Assistant",
-                badge = if (status.isDefaultAssistant) "READY" else "OPTIONAL",
-                isDone = status.isDefaultAssistant,
-                description = "Optional. Enables 1-gesture capture, or keep Gemini/Google Assistant and use the Quick Settings Tile or Widget instead.",
-                actionLabel = if (status.isDefaultAssistant) "CHANGE" else "SET DEFAULT",
-                onAction = onOpenAssistantSettings
-            )
-
-            HorizontalDivider(color = mono.border)
-
+            // Usage Access with Restricted Settings guidance
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 16.dp)
+                    .padding(vertical = 14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                    ) {
                         Text(
-                            text = "06",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                letterSpacing = 1.2.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            color = mono.muted
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Icon(
-                            imageVector = AppIcons.TextLines,
-                            contentDescription = null,
-                            tint = mono.fg,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "OCR Language Script",
+                            text = "Usage Access (Recent Apps)",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = mono.fg
                         )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(3.dp),
-                        color = mono.fg
-                    ) {
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = ocrScript.label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                letterSpacing = 0.8.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = mono.bg,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            text = "Sorts the app picker by recent apps and powers Grab Last App.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = mono.muted
                         )
                     }
+                    SetupActionButton(
+                        label = if (status.usageAccessGranted) "READY" else "ALLOW",
+                        isDone = status.usageAccessGranted,
+                        enabled = true,
+                        onClick = onOpenUsageAccess
+                    )
                 }
-                Spacer(modifier = Modifier.height(6.dp))
+
+                if (!status.usageAccessGranted) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Blocked by Restricted Settings? Open App Info -> 3-dot menu -> Allow restricted settings.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = mono.muted,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp)
+                        )
+                        OutlinedButton(
+                            onClick = onOpenAppInfo,
+                            shape = sharp,
+                            border = BorderStroke(1.dp, mono.border),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) {
+                            Text(
+                                text = "APP INFO",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    letterSpacing = 0.7.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = mono.fg
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = mono.border)
+
+            Spacer(modifier = Modifier.height(18.dp))
+            SetupGroupLabel("OPTIONAL")
+            HorizontalDivider(color = mono.border)
+
+            CompactSetupRow(
+                title = "Update Notifications",
+                subtitle = "Alerts when a new APK finishes downloading in background.",
+                actionLabel = if (status.notificationsGranted) "READY" else "ALLOW",
+                isDone = status.notificationsGranted,
+                actionEnabled = !status.notificationsGranted,
+                onAction = onRequestNotifications
+            )
+
+            HorizontalDivider(color = mono.border)
+
+            CompactSetupRow(
+                title = "Install App Updates",
+                subtitle = "Allows installing cached updates directly from TextLens.",
+                actionLabel = if (status.canInstallPackages) "READY" else "ALLOW",
+                isDone = status.canInstallPackages,
+                actionEnabled = !status.canInstallPackages,
+                onAction = onOpenInstallPermission
+            )
+
+            HorizontalDivider(color = mono.border)
+
+            CompactSetupRow(
+                title = "Default Digital Assistant",
+                subtitle = "Use 1-gesture capture, or keep Gemini and use Quick Tile / Widget.",
+                actionLabel = if (status.isDefaultAssistant) "ACTIVE" else "SET",
+                isDone = status.isDefaultAssistant,
+                onAction = onOpenAssistantSettings
+            )
+
+            HorizontalDivider(color = mono.border)
+
+            // Compact OCR Script Selector
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 14.dp)
+            ) {
+                Text(
+                    text = "OCR Language Script",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = mono.fg
+                )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = if (ocrScript == OcrScript.AUTO) {
-                        "Auto-detected from device: ${TextExtractor.describeAutoDetectedScript()}. Change below if you scan another script."
+                        "Auto-detected: ${TextExtractor.describeAutoDetectedScript()}"
                     } else {
-                        "${ocrScript.description}. Auto-detect is available anytime."
+                        ocrScript.description
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = mono.muted
@@ -261,7 +286,7 @@ fun SetupScreen(
 
             HorizontalDivider(color = mono.border)
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
             Button(
                 onClick = onComplete,
@@ -293,112 +318,115 @@ fun SetupScreen(
 }
 
 @Composable
-private fun SetupStepItem(
-    index: String,
-    icon: ImageVector,
+private fun SetupGroupLabel(label: String) {
+    val mono = LocalMonoPalette.current
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall.copy(
+            letterSpacing = 1.4.sp,
+            fontWeight = FontWeight.SemiBold
+        ),
+        color = mono.muted,
+        modifier = Modifier.padding(bottom = 8.dp)
+    )
+}
+
+@Composable
+private fun CompactSetupRow(
     title: String,
-    badge: String,
-    isDone: Boolean,
-    description: String,
+    subtitle: String,
     actionLabel: String,
+    isDone: Boolean,
     actionEnabled: Boolean = true,
     onAction: () -> Unit
 ) {
     val mono = LocalMonoPalette.current
-    val sharp = RoundedCornerShape(4.dp)
-
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 16.dp)
+            .padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = index,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        letterSpacing = 1.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = mono.muted
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = mono.fg,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = mono.fg
-                )
-            }
-
-            Surface(
-                shape = sharp,
-                color = if (isDone) mono.fg else mono.surface,
-                border = if (isDone) null else BorderStroke(1.dp, mono.border)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (isDone) {
-                        Icon(
-                            imageVector = AppIcons.Check,
-                            contentDescription = null,
-                            tint = mono.bg,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                    }
-                    Text(
-                        text = badge,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.8.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = if (isDone) mono.bg else mono.muted
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodySmall,
-            color = mono.muted
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        OutlinedButton(
-            onClick = onAction,
-            enabled = actionEnabled,
-            shape = sharp,
-            border = BorderStroke(1.dp, if (actionEnabled) mono.fg else mono.border),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-            modifier = Modifier.height(34.dp)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
         ) {
             Text(
-                text = actionLabel,
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = mono.fg
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = mono.muted
+            )
+        }
+        SetupActionButton(
+            label = actionLabel,
+            isDone = isDone,
+            enabled = actionEnabled,
+            onClick = onAction
+        )
+    }
+}
+
+@Composable
+private fun SetupActionButton(
+    label: String,
+    isDone: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val mono = LocalMonoPalette.current
+    val sharp = RoundedCornerShape(4.dp)
+
+    if (isDone) {
+        OutlinedButton(
+            enabled = enabled,
+            onClick = onClick,
+            shape = sharp,
+            border = BorderStroke(1.dp, mono.border),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+            modifier = Modifier.height(32.dp)
+        ) {
+            Icon(
+                imageVector = AppIcons.Check,
+                contentDescription = null,
+                tint = mono.fg,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    letterSpacing = 0.8.sp,
+                    letterSpacing = 0.7.sp,
                     fontWeight = FontWeight.SemiBold
                 ),
-                color = if (actionEnabled) mono.fg else mono.muted
+                color = mono.fg
+            )
+        }
+    } else {
+        Button(
+            enabled = enabled,
+            onClick = onClick,
+            shape = sharp,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = mono.fg,
+                contentColor = mono.bg
+            ),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+            modifier = Modifier.height(32.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 0.7.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             )
         }
     }

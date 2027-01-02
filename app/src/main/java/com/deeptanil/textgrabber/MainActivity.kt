@@ -195,6 +195,8 @@ private fun TextLensRoot(prefsRepo: UserPreferencesRepository) {
             },
             onOpenInstallPermission = { openInstallUnknownAppsSettings(context) },
             onOpenBatterySettings = { openBatteryOptimizationSettings(context) },
+            onOpenUsageAccess = { openUsageAccessSettings(context) },
+            onOpenAppInfo = { openAppInfoSettings(context) },
             onCopyAdbCommand = { copyAdbInstantCaptureCommand(context) },
             onComplete = {
                 showSetupManually = false
@@ -1209,32 +1211,32 @@ private fun readSetupStatus(context: Context): SetupStatus {
     val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
     val ignoringBattery = pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false
     val instantCapture = hasInstantCapturePermission(context)
+    val usageAccess = hasUsageAccessPermission(context)
 
     return SetupStatus(
         isDefaultAssistant = isDefaultAssistant,
         notificationsGranted = notificationsGranted,
         canInstallPackages = canInstallPackages,
         ignoringBatteryOptimizations = ignoringBattery,
-        instantCaptureGranted = instantCapture
+        instantCaptureGranted = instantCapture,
+        usageAccessGranted = usageAccess
     )
 }
 
-private fun hasInstantCapturePermission(context: Context): Boolean {
+private fun hasInstantCapturePermission(context: Context): Boolean =
+    checkAppOp(context, "android:project_media")
+
+private fun hasUsageAccessPermission(context: Context): Boolean =
+    checkAppOp(context, AppOpsManager.OPSTR_GET_USAGE_STATS)
+
+private fun checkAppOp(context: Context, op: String): Boolean {
     val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
     val mode = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            appOps.unsafeCheckOpNoThrow(
-                "android:project_media",
-                Process.myUid(),
-                context.packageName
-            )
+            appOps.unsafeCheckOpNoThrow(op, Process.myUid(), context.packageName)
         } else {
             @Suppress("DEPRECATION")
-            appOps.checkOpNoThrow(
-                "android:project_media",
-                Process.myUid(),
-                context.packageName
-            )
+            appOps.checkOpNoThrow(op, Process.myUid(), context.packageName)
         }
     }.getOrDefault(AppOpsManager.MODE_ERRORED)
     return mode == AppOpsManager.MODE_ALLOWED
@@ -1269,6 +1271,23 @@ private fun openInstallUnknownAppsSettings(context: Context) {
 private fun openBatteryOptimizationSettings(context: Context) {
     runCatching {
         context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    }
+}
+
+private fun openUsageAccessSettings(context: Context) {
+    runCatching {
+        context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+    }
+}
+
+private fun openAppInfoSettings(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            )
+        )
     }
 }
 

@@ -161,11 +161,6 @@ class ScreenCaptureActivity : ComponentActivity() {
                 PickTargetAppSheet(
                     apps = apps,
                     usageAccessGranted = usageAccessGranted,
-                    onOpenUsageAccess = {
-                        runCatching {
-                            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                        }
-                    },
                     onPickApp = { app -> launchAppAndCapture(app.packageName) },
                     onSwitchManually = { switchManuallyAndCapture() },
                     onDismiss = { finish() }
@@ -306,7 +301,6 @@ class ScreenCaptureActivity : ComponentActivity() {
 private fun PickTargetAppSheet(
     apps: List<LaunchableApp>,
     usageAccessGranted: Boolean,
-    onOpenUsageAccess: () -> Unit,
     onPickApp: (LaunchableApp) -> Unit,
     onSwitchManually: () -> Unit,
     onDismiss: () -> Unit
@@ -395,28 +389,6 @@ private fun PickTargetAppSheet(
                             fontWeight = FontWeight.SemiBold
                         )
                     )
-                }
-
-                if (!usageAccessGranted) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = onOpenUsageAccess,
-                        shape = sharp,
-                        border = BorderStroke(1.dp, mono.border),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(34.dp)
-                    ) {
-                        Text(
-                            text = "SORT BY RECENT APPS (USAGE ACCESS)",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                letterSpacing = 0.7.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            color = mono.muted
-                        )
-                    }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
