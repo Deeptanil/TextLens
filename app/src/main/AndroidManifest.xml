@@ -107,7 +107,8 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:taskAffinity=""
-            android:theme="@style/Theme.TextGrabber.Translucent" />
+            android:theme="@style/Theme.TextGrabber.Translucent"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".capture.TextOverlayActivity"
@@ -145,6 +146,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_textlens_mini_info" />
+        </receiver>
+
+        <receiver
+            android:name=".capture.TextLensLastAppWidgetProvider"
+            android:exported="true"
+            android:label="TextLens - Grab Last App">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_textlens_last_app_info" />
         </receiver>
 
         <provider

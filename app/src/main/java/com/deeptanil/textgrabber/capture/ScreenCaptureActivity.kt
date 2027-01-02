@@ -27,9 +27,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -104,9 +106,25 @@ class ScreenCaptureActivity : ComponentActivity() {
         val captureTarget = intent.getStringExtra(EXTRA_CAPTURE_TARGET) ?: TARGET_FULL_SCREEN
         val instantGranted = hasInstantCapturePermission()
 
-        if (captureTarget == TARGET_FULL_SCREEN || (!instantGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)) {
+        // Without ADB PROJECT_MEDIA (on any Android version) or from Quick Settings Tile,
+        // launch Android's standard MediaProjection capture flow directly.
+        if (captureTarget == TARGET_FULL_SCREEN || !instantGranted) {
             launchMediaProjection(captureTarget)
             return
+        }
+
+        if (captureTarget == TARGET_LAST_APP && hasUsageStatsPermission()) {
+            lifecycleScope.launch {
+                val latest = withContext(Dispatchers.IO) {
+                    val launcherPkg = resolveDefaultLauncherPackage()
+                    queryLaunchableApps(useRecentOrder = true)
+                        .firstOrNull { it.lastTimeUsedMs > 0L && it.packageName != launcherPkg }
+                }
+                if (latest != null) {
+                    launchAppAndCapture(latest.packageName)
+                    return@launch
+                }
+            }
         }
 
         val prefsRepo = UserPreferencesRepository(applicationContext)
@@ -261,11 +279,26 @@ class ScreenCaptureActivity : ComponentActivity() {
             )
     }
 
+    private fun resolveDefaultLauncherPackage(): String? {
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.resolveActivity(
+                homeIntent,
+                android.content.pm.PackageManager.ResolveInfoFlags.of(0L)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.resolveActivity(homeIntent, 0)
+        }
+        return info?.activityInfo?.packageName
+    }
+
     companion object {
         const val EXTRA_FORCE_CAPTURE = "extra_force_capture"
         const val EXTRA_CAPTURE_TARGET = "extra_capture_target"
         const val TARGET_FULL_SCREEN = "full_screen"
         const val TARGET_PICK_APP = "pick_app"
+        const val TARGET_LAST_APP = "last_app"
     }
 }
 
@@ -296,6 +329,8 @@ private fun PickTargetAppSheet(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(top = 24.dp)
                 .clickable(enabled = false) {},
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             color = mono.bg,
@@ -305,6 +340,7 @@ private fun PickTargetAppSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
+                    .imePadding()
                     .padding(horizontal = 20.dp, vertical = 16.dp)
             ) {
                 Row(
@@ -405,7 +441,8 @@ private fun PickTargetAppSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 320.dp)
+                        .weight(1f, fill = false)
+                        .heightIn(max = 280.dp)
                 ) {
                     items(filtered, key = { it.packageName }) { app ->
                         Row(
