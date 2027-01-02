@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -79,6 +80,7 @@ import com.deeptanil.textgrabber.assistant.OverlayUiState
 import com.deeptanil.textgrabber.assistant.SelectionGranularity
 import com.deeptanil.textgrabber.ui.icons.AppIcons
 import com.deeptanil.textgrabber.ui.theme.GoogleBrandColors
+import com.deeptanil.textgrabber.ui.theme.LocalMonoPalette
 import kotlin.math.max
 import kotlin.math.min
 
@@ -102,6 +104,12 @@ fun AssistantOverlayScreen(
     onDismiss: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
+    val isDark = LocalMonoPalette.current.bg.luminance() < 0.5f
+    val sheetBg = if (isDark) Color(0xFF1E1F22) else Color(0xFFFFFFFF)
+    val sheetFg = if (isDark) Color(0xFFE3E3E3) else Color(0xFF1F1F1F)
+    val sheetMuted = if (isDark) Color(0xFFC4C7C5) else Color(0xFF5F6368)
+    val pillBg = if (isDark) Color(0xFF28292D) else Color(0xFFF8F9FA)
+    val pillBorder = if (isDark) Color(0xFF444746) else Color(0xFFDADCE0)
     val selectedTextPreview = remember(state.blocks, state.selectedIds) {
         state.blocks
             .filter { it.id in state.selectedIds }
@@ -320,193 +328,275 @@ fun AssistantOverlayScreen(
                 }
             }
 
-            // Classic Assistant Bottom Sheet (28dp top corners)
+            // Classic Assistant Bottom Sheet (28dp top corners + moving 4-color ambient glow)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = MaterialTheme.colorScheme.surface,
+                color = sheetBg,
                 tonalElevation = 12.dp,
                 shadowElevation = 16.dp
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    AssistantAmbientGlow(
+                        isDark = isDark,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(72.dp)
+                    )
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 14.dp)
+                            .navigationBarsPadding()
                     ) {
-                        val statusText = when {
-                            state.isSecureScreen && state.blocks.isEmpty() ->
-                                "Protected screen. Screenshot unavailable."
-                            state.isScanning && state.blocks.isEmpty() ->
-                                "Scanning screen text..."
-                            state.blocks.isEmpty() ->
-                                "No text detected on screen"
-                            state.selectTextMode ->
-                                "Tap or drag over text to select"
-                            else ->
-                                "Screen text ready"
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f)
-                            )
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .border(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outline,
-                                            RoundedCornerShape(8.dp)
-                                        )
-                                        .clickable(onClick = onToggleGranularity)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = when (state.granularity) {
-                                            SelectionGranularity.PARAGRAPH -> "PARA"
-                                            SelectionGranularity.LINE -> "LINE"
-                                            SelectionGranularity.WORD -> "WORD"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            letterSpacing = 0.8.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = onDismiss,
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.Close,
-                                        contentDescription = "Close",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 20.dp, vertical = 16.dp)
                         ) {
-                            FilterChip(
-                                selected = state.selectTextMode,
-                                onClick = onToggleSelectMode,
-                                label = { Text("Select text", fontWeight = FontWeight.Medium) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = AppIcons.TextLines,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = GoogleBrandColors.Blue.copy(alpha = 0.16f),
-                                    selectedLabelColor = GoogleBrandColors.Blue,
-                                    selectedLeadingIconColor = GoogleBrandColors.Blue
-                                )
-                            )
+                            val statusText = when {
+                                state.isSecureScreen && state.blocks.isEmpty() ->
+                                    "Protected screen. Screenshot unavailable."
+                                state.isScanning && state.blocks.isEmpty() ->
+                                    "Scanning screen text..."
+                                state.blocks.isEmpty() ->
+                                    "No text detected on screen"
+                                state.selectTextMode ->
+                                    "Tap or drag text to select"
+                                else ->
+                                    "Screen text ready"
+                            }
 
-                            AssistChip(
-                                onClick = onCopyAll,
-                                enabled = state.blocks.isNotEmpty(),
-                                label = { Text("Copy all") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = AppIcons.SelectAll,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    AssistantDotsIcon(
+                                        tint = sheetFg,
+                                        modifier = Modifier.size(20.dp)
                                     )
-                                }
-                            )
-
-                            AssistChip(
-                                onClick = onSearch,
-                                enabled = state.blocks.isNotEmpty(),
-                                label = { Text("Search") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = AppIcons.Search,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = statusText,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = sheetFg,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                            )
 
-                            AssistChip(
-                                onClick = onTranslate,
-                                enabled = state.blocks.isNotEmpty(),
-                                label = { Text("Translate") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = AppIcons.Link,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .background(pillBg, RoundedCornerShape(10.dp))
+                                            .border(1.dp, pillBorder, RoundedCornerShape(10.dp))
+                                            .clickable(onClick = onToggleGranularity)
+                                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = when (state.granularity) {
+                                                SelectionGranularity.PARAGRAPH -> "PARA"
+                                                SelectionGranularity.LINE -> "LINE"
+                                                SelectionGranularity.WORD -> "WORD"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                letterSpacing = 0.8.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = sheetMuted
+                                        )
+                                    }
 
-                            state.qrCodes.firstOrNull()?.let { qr ->
-                                AssistChip(
-                                    onClick = { onQrAction(qr) },
-                                    label = {
-                                        Text(if (qr.isUrl) "QR: Open" else "QR: Copy")
-                                    },
-                                    leadingIcon = {
+                                    IconButton(
+                                        onClick = onDismiss,
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
                                         Icon(
-                                            imageVector = if (qr.isUrl) AppIcons.Link else AppIcons.Copy,
-                                            contentDescription = null,
-                                            tint = GoogleBrandColors.Green,
+                                            imageVector = AppIcons.Close,
+                                            contentDescription = "Close",
+                                            tint = sheetMuted,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
-                                )
+                                }
                             }
 
-                            AssistChip(
-                                onClick = onAskGemini,
-                                label = { Text("Ask Gemini") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = AppIcons.Sparkle,
-                                        contentDescription = null,
-                                        tint = GoogleBrandColors.Blue,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                colors = AssistChipDefaults.assistChipColors(
-                                    containerColor = GoogleBrandColors.Blue.copy(alpha = 0.10f)
-                                )
-                            )
-                        }
-                    }
+                            Spacer(modifier = Modifier.height(14.dp))
 
-                    GoogleGlowBar()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val chipShape = RoundedCornerShape(24.dp)
+
+                                FilterChip(
+                                    selected = state.selectTextMode,
+                                    onClick = onToggleSelectMode,
+                                    shape = chipShape,
+                                    label = { Text("Select text", fontWeight = FontWeight.Medium) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = AppIcons.TextLines,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = state.selectTextMode,
+                                        borderColor = pillBorder,
+                                        selectedBorderColor = GoogleBrandColors.Blue.copy(alpha = 0.65f)
+                                    ),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = pillBg,
+                                        labelColor = sheetFg,
+                                        iconColor = GoogleBrandColors.Green,
+                                        selectedContainerColor = GoogleBrandColors.Blue.copy(
+                                            alpha = if (isDark) 0.22f else 0.12f
+                                        ),
+                                        selectedLabelColor = if (isDark) Color(0xFFA8C7FA) else GoogleBrandColors.Blue,
+                                        selectedLeadingIconColor = if (isDark) Color(0xFFA8C7FA) else GoogleBrandColors.Blue
+                                    )
+                                )
+
+                                AssistChip(
+                                    onClick = onCopyAll,
+                                    enabled = state.blocks.isNotEmpty(),
+                                    shape = chipShape,
+                                    label = { Text("Copy all") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = AppIcons.SelectAll,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    border = AssistChipDefaults.assistChipBorder(
+                                        enabled = state.blocks.isNotEmpty(),
+                                        borderColor = pillBorder
+                                    ),
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = pillBg,
+                                        labelColor = sheetFg,
+                                        leadingIconContentColor = sheetMuted
+                                    )
+                                )
+
+                                AssistChip(
+                                    onClick = onSearch,
+                                    enabled = state.blocks.isNotEmpty(),
+                                    shape = chipShape,
+                                    label = { Text("Search") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = AppIcons.Search,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    border = AssistChipDefaults.assistChipBorder(
+                                        enabled = state.blocks.isNotEmpty(),
+                                        borderColor = pillBorder
+                                    ),
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = pillBg,
+                                        labelColor = sheetFg,
+                                        leadingIconContentColor = GoogleBrandColors.Green
+                                    )
+                                )
+
+                                AssistChip(
+                                    onClick = onTranslate,
+                                    enabled = state.blocks.isNotEmpty(),
+                                    shape = chipShape,
+                                    label = { Text("Translate") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = AppIcons.Link,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    border = AssistChipDefaults.assistChipBorder(
+                                        enabled = state.blocks.isNotEmpty(),
+                                        borderColor = pillBorder
+                                    ),
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = pillBg,
+                                        labelColor = sheetFg,
+                                        leadingIconContentColor = GoogleBrandColors.Yellow
+                                    )
+                                )
+
+                                state.qrCodes.firstOrNull()?.let { qr ->
+                                    AssistChip(
+                                        onClick = { onQrAction(qr) },
+                                        shape = chipShape,
+                                        label = {
+                                            Text(if (qr.isUrl) "QR: Open" else "QR: Copy")
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = if (qr.isUrl) AppIcons.Link else AppIcons.Copy,
+                                                contentDescription = null,
+                                                tint = GoogleBrandColors.Green,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        border = AssistChipDefaults.assistChipBorder(
+                                            enabled = true,
+                                            borderColor = pillBorder
+                                        ),
+                                        colors = AssistChipDefaults.assistChipColors(
+                                            containerColor = pillBg,
+                                            labelColor = sheetFg
+                                        )
+                                    )
+                                }
+
+                                AssistChip(
+                                    onClick = onAskGemini,
+                                    shape = chipShape,
+                                    label = { Text("Ask Gemini") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = AppIcons.Sparkle,
+                                            contentDescription = null,
+                                            tint = GoogleBrandColors.Blue,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    border = AssistChipDefaults.assistChipBorder(
+                                        enabled = true,
+                                        borderColor = GoogleBrandColors.Blue.copy(alpha = 0.45f)
+                                    ),
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = GoogleBrandColors.Blue.copy(
+                                            alpha = if (isDark) 0.14f else 0.08f
+                                        ),
+                                        labelColor = sheetFg
+                                    )
+                                )
+                            }
+                        }
+
+                        GoogleGlowBar()
+                    }
                 }
             }
         }
@@ -668,13 +758,98 @@ private fun android.graphics.Rect.toComposeRect(scaleX: Float, scaleY: Float): R
     )
 
 @Composable
+private fun AssistantDotsIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        // Large primary dot
+        drawCircle(
+            color = tint,
+            radius = w * 0.23f,
+            center = Offset(w * 0.30f, h * 0.38f)
+        )
+        // Medium dot
+        drawCircle(
+            color = tint,
+            radius = w * 0.12f,
+            center = Offset(w * 0.68f, h * 0.56f)
+        )
+        // Bottom dot
+        drawCircle(
+            color = tint,
+            radius = w * 0.14f,
+            center = Offset(w * 0.68f, h * 0.84f)
+        )
+        // Tiny top-right accent dot
+        drawCircle(
+            color = tint,
+            radius = w * 0.06f,
+            center = Offset(w * 0.86f, h * 0.34f)
+        )
+    }
+}
+
+@Composable
+private fun AssistantAmbientGlow(
+    isDark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "ambient_glow")
+    val shift by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3200, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ambient_shift"
+    )
+
+    val maxAlpha = if (isDark) 0.34f else 0.20f
+    val colors = listOf(
+        GoogleBrandColors.Blue.copy(alpha = maxAlpha),
+        GoogleBrandColors.Red.copy(alpha = maxAlpha),
+        GoogleBrandColors.Yellow.copy(alpha = maxAlpha),
+        GoogleBrandColors.Green.copy(alpha = maxAlpha),
+        GoogleBrandColors.Blue.copy(alpha = maxAlpha)
+    )
+
+    Canvas(modifier = modifier) {
+        val offset = size.width * shift * 0.45f
+        drawRect(
+            brush = Brush.horizontalGradient(
+                colors = colors,
+                startX = -offset,
+                endX = size.width * 1.45f - offset
+            ),
+            size = size
+        )
+        // Vertical fade to transparent at the top of the glow band
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    if (isDark) Color(0xFF1E1F22) else Color(0xFFFFFFFF),
+                    Color.Transparent
+                ),
+                startY = 0f,
+                endY = size.height
+            ),
+            size = size
+        )
+    }
+}
+
+@Composable
 private fun GoogleGlowBar() {
     val infiniteTransition = rememberInfiniteTransition(label = "glow")
     val shift by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2800, easing = LinearEasing),
+            animation = tween(durationMillis = 3200, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "glow_shift"
@@ -693,12 +868,12 @@ private fun GoogleGlowBar() {
             .fillMaxWidth()
             .height(5.dp)
     ) {
-        val offset = size.width * shift * 0.5f
+        val offset = size.width * shift * 0.45f
         drawRect(
             brush = Brush.horizontalGradient(
                 colors = colors,
                 startX = -offset,
-                endX = size.width * 1.5f - offset
+                endX = size.width * 1.45f - offset
             ),
             size = Size(size.width, size.height)
         )
