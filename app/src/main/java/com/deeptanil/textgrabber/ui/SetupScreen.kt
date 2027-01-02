@@ -99,9 +99,9 @@ fun SetupScreen(
                 index = "01",
                 icon = AppIcons.Assistant,
                 title = "Default Digital Assistant",
-                badge = if (status.isDefaultAssistant) "READY" else "REQUIRED",
+                badge = if (status.isDefaultAssistant) "READY" else "OPTIONAL",
                 isDone = status.isDefaultAssistant,
-                description = "Allows TextLens to read screen text and screenshots when you hold Power or swipe from a bottom corner.",
+                description = "Enables 1-gesture capture, or keep Gemini/Google Assistant and use the Quick Settings Tile, Widget, or Share instead.",
                 actionLabel = if (status.isDefaultAssistant) "CHANGE" else "SET DEFAULT",
                 onAction = onOpenAssistantSettings
             )
@@ -177,7 +177,7 @@ fun SetupScreen(
                 )
             ) {
                 Text(
-                    text = if (status.isDefaultAssistant) "CONTINUE TO DASHBOARD" else "CONTINUE ANYWAY",
+                    text = "CONTINUE TO DASHBOARD",
                     style = MaterialTheme.typography.labelLarge.copy(
                         letterSpacing = 1.sp,
                         fontWeight = FontWeight.SemiBold
@@ -189,20 +189,6 @@ fun SetupScreen(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
-            }
-
-            if (!status.isDefaultAssistant) {
-                Spacer(modifier = Modifier.height(6.dp))
-                TextButton(
-                    onClick = onComplete,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                ) {
-                    Text(
-                        text = "Skip for now",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = mono.muted
-                    )
-                }
             }
         }
     }

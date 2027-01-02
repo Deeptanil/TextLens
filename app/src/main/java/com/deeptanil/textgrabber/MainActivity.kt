@@ -372,7 +372,7 @@ private fun MainDashboardScreen(
 
             // Editorial status heading
             Text(
-                text = if (status.isDefaultAssistant) "Ready" else "Setup required",
+                text = if (status.isDefaultAssistant) "Assistant active" else "Ready",
                 style = MaterialTheme.typography.headlineLarge.copy(
                     fontWeight = FontWeight.Medium,
                     letterSpacing = (-0.8).sp
@@ -386,7 +386,7 @@ private fun MainDashboardScreen(
                 text = if (status.isDefaultAssistant) {
                     "Active as Digital Assistant. Hold Power or swipe from a bottom corner to grab text."
                 } else {
-                    "Set TextLens as your Default Digital Assistant. Zero AccessibilityService."
+                    "Use Quick Settings Tile, Widget, or Share to grab text while keeping Gemini or Google Assistant."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = mono.muted
