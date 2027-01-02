@@ -15,6 +15,7 @@ class UpdateCheckWorker(
         return when (AppUpdater.checkAndDownloadUpdate(applicationContext, prefs)) {
             is UpdateResult.UpToDate,
             is UpdateResult.ReadyToInstall -> Result.success()
+            is UpdateResult.Cancelled -> Result.success()
             is UpdateResult.Error -> Result.retry()
         }
     }

@@ -8,7 +8,13 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.deeptanil.textgrabber.BuildConfig
 import com.deeptanil.textgrabber.data.UserPreferencesRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,10 +22,12 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 
 sealed class UpdateResult {
     data object UpToDate : UpdateResult()
     data class ReadyToInstall(val version: String, val apkFile: File) : UpdateResult()
+    data object Cancelled : UpdateResult()
     data class Error(val message: String) : UpdateResult()
 }
 
@@ -28,6 +36,16 @@ sealed class UpdateCheckOutcome {
     data class Available(val version: String, val downloadUrl: String) : UpdateCheckOutcome()
     data class ReadyToInstall(val version: String, val apkFile: File) : UpdateCheckOutcome()
     data class Error(val message: String) : UpdateCheckOutcome()
+}
+
+sealed class DownloadState {
+    data object Idle : DownloadState()
+    data class Downloading(
+        val version: String,
+        val progress: Float?,
+        val bytesRead: Long,
+        val totalBytes: Long
+    ) : DownloadState()
 }
 
 private data class ReleaseAsset(
@@ -41,6 +59,12 @@ object AppUpdater {
     private const val UPDATES_DIR = "apk_updates"
     private const val TIMEOUT_MS = 15_000
 
+    private val _downloadState = MutableStateFlow<DownloadState>(DownloadState.Idle)
+    val downloadState: StateFlow<DownloadState> = _downloadState.asStateFlow()
+
+    private val cancelRequested = AtomicBoolean(false)
+    private val isDownloadingFlag = AtomicBoolean(false)
+
     fun getUpdatesDir(context: Context): File =
         File(context.cacheDir, UPDATES_DIR).apply { mkdirs() }
 
@@ -48,6 +72,10 @@ object AppUpdater {
         if (fileName.isNullOrBlank()) return null
         val file = File(getUpdatesDir(context), fileName)
         return file.takeIf { it.exists() && it.length() > 0L }
+    }
+
+    fun cancelDownload() {
+        cancelRequested.set(true)
     }
 
     suspend fun cleanupObsoleteCache(
@@ -64,7 +92,8 @@ object AppUpdater {
 
         val cachedVerStr = settings.cachedApkVersion ?: return@withContext
         val cachedVer = SemVer.parseOrNull(cachedVerStr)
-        if (cachedVer == null || cachedVer <= currentVer) {
+        val cachedFile = getCachedApkFile(context, settings.cachedApkFileName)
+        if (cachedVer == null || cachedVer <= currentVer || cachedFile == null) {
             clearCachedApks(context)
             prefs.setCachedApk(null, null)
             UpdateNotifier.cancelAll(context)
@@ -117,6 +146,13 @@ object AppUpdater {
         version: String,
         downloadUrl: String
     ): UpdateResult = withContext(Dispatchers.IO) {
+        if (!isDownloadingFlag.compareAndSet(false, true)) {
+            return@withContext UpdateResult.Error("Download already in progress")
+        }
+
+        cancelRequested.set(false)
+        _downloadState.value = DownloadState.Downloading(version, null, 0L, -1L)
+
         val settings = prefs.getSettings()
         if (settings.updateNotificationsEnabled) {
             UpdateNotifier.showDownloading(context, version)
@@ -130,7 +166,8 @@ object AppUpdater {
         val finalFile = File(dir, finalName)
 
         return@withContext try {
-            downloadFile(downloadUrl, tempFile)
+            downloadFileWithProgress(downloadUrl, tempFile, version)
+
             if (finalFile.exists()) finalFile.delete()
             if (!tempFile.renameTo(finalFile)) {
                 tempFile.copyTo(finalFile, overwrite = true)
@@ -146,10 +183,17 @@ object AppUpdater {
                 UpdateNotifier.cancelDownloading(context)
             }
             UpdateResult.ReadyToInstall(version, finalFile)
+        } catch (_: CancellationException) {
+            runCatching { tempFile.delete() }
+            UpdateNotifier.cancelDownloading(context)
+            UpdateResult.Cancelled
         } catch (e: Exception) {
             runCatching { tempFile.delete() }
             UpdateNotifier.cancelDownloading(context)
             UpdateResult.Error(e.message ?: "APK download failed")
+        } finally {
+            _downloadState.value = DownloadState.Idle
+            isDownloadingFlag.set(false)
         }
     }
 
@@ -227,7 +271,11 @@ object AppUpdater {
         }
     }
 
-    private fun downloadFile(urlStr: String, target: File) {
+    private suspend fun downloadFileWithProgress(
+        urlStr: String,
+        target: File,
+        version: String
+    ) {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             instanceFollowRedirects = true
@@ -240,9 +288,39 @@ object AppUpdater {
             if (code !in 200..299) {
                 throw IllegalStateException("Download HTTP $code")
             }
+            val totalBytes = conn.contentLengthLong
+            val buffer = ByteArray(16 * 1024)
+            var bytesReadTotal = 0L
+            var lastEmitMs = 0L
+
             conn.inputStream.use { input ->
                 FileOutputStream(target).use { output ->
-                    input.copyTo(output, bufferSize = 16 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        if (cancelRequested.get()) {
+                            throw CancellationException("User cancelled download")
+                        }
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        output.write(buffer, 0, read)
+                        bytesReadTotal += read
+
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmitMs >= 120L || (totalBytes > 0L && bytesReadTotal >= totalBytes)) {
+                            lastEmitMs = now
+                            val progress = if (totalBytes > 0L) {
+                                (bytesReadTotal.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                            } else {
+                                null
+                            }
+                            _downloadState.value = DownloadState.Downloading(
+                                version = version,
+                                progress = progress,
+                                bytesRead = bytesReadTotal,
+                                totalBytes = totalBytes
+                            )
+                        }
+                    }
                 }
             }
         } finally {

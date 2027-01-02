@@ -44,6 +44,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -87,12 +88,14 @@ import com.deeptanil.textgrabber.ui.icons.AppIcons
 import com.deeptanil.textgrabber.ui.theme.LocalMonoPalette
 import com.deeptanil.textgrabber.ui.theme.TextGrabberTheme
 import com.deeptanil.textgrabber.updater.AppUpdater
+import com.deeptanil.textgrabber.updater.DownloadState
 import com.deeptanil.textgrabber.updater.SemVer
 import com.deeptanil.textgrabber.updater.UpdateCheckOutcome
 import com.deeptanil.textgrabber.updater.UpdateNotifier
 import com.deeptanil.textgrabber.updater.UpdateResult
 import com.deeptanil.textgrabber.updater.UpdateScheduler
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MainActivity : ComponentActivity() {
 
@@ -233,8 +236,48 @@ private fun MainDashboardScreen(
     val sharp = RoundedCornerShape(4.dp)
 
     var isCheckingUpdate by remember { mutableStateOf(false) }
-    var isDownloadingUpdate by remember { mutableStateOf(false) }
     var updateStatusText by remember { mutableStateOf<String?>(null) }
+    var pendingAutoInstallFile by remember { mutableStateOf<File?>(null) }
+    val downloadState by AppUpdater.downloadState.collectAsState()
+
+    val dashboardLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(dashboardLifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val pending = pendingAutoInstallFile
+                if (pending != null &&
+                    pending.exists() &&
+                    (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls())
+                ) {
+                    pendingAutoInstallFile = null
+                    AppUpdater.launchApkInstall(context, pending)
+                }
+            }
+        }
+        dashboardLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { dashboardLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun triggerInstall(apkFile: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !context.packageManager.canRequestPackageInstalls()
+        ) {
+            pendingAutoInstallFile = apkFile
+            onRequestPermissionDialog(
+                PermissionDialogRequest(
+                    icon = AppIcons.Download,
+                    label = "Install Permission",
+                    title = "Allow App Installs",
+                    description = "Grant 'Install unknown apps' to TextLens so it can install the cached signed update APK automatically.",
+                    confirmLabel = "Open Settings",
+                    onConfirm = { openInstallUnknownAppsSettings(context) }
+                )
+            )
+        } else {
+            pendingAutoInstallFile = null
+            AppUpdater.launchApkInstall(context, apkFile)
+        }
+    }
 
     val cachedApkFile = remember(settings.cachedApkFileName, settings.cachedApkVersion) {
         val cachedVer = settings.cachedApkVersion?.let { SemVer.parseOrNull(it) }
@@ -509,149 +552,6 @@ private fun MainDashboardScreen(
                 }
             }
 
-            // Update Banner: INSTALL (cached) -> DOWNLOADING -> DOWNLOAD (available)
-            if (cachedApkFile != null && settings.cachedApkVersion != null) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    shape = sharp,
-                    color = mono.surface,
-                    border = BorderStroke(1.dp, mono.fg)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "UPDATE v${settings.cachedApkVersion} READY",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    letterSpacing = 0.8.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = mono.fg
-                            )
-                            Text(
-                                text = "Signed APK cached locally",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = mono.muted
-                            )
-                        }
-                        Button(
-                            onClick = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                                    !context.packageManager.canRequestPackageInstalls()
-                                ) {
-                                    onRequestPermissionDialog(
-                                        PermissionDialogRequest(
-                                            icon = AppIcons.Download,
-                                            label = "Install Permission",
-                                            title = "Allow App Installs",
-                                            description = "Grant 'Install unknown apps' to TextLens so it can install the cached signed update APK.",
-                                            confirmLabel = "Open Settings",
-                                            onConfirm = { openInstallUnknownAppsSettings(context) }
-                                        )
-                                    )
-                                } else {
-                                    AppUpdater.launchApkInstall(context, cachedApkFile)
-                                }
-                            },
-                            shape = sharp,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = mono.fg,
-                                contentColor = mono.bg
-                            ),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                            modifier = Modifier.height(36.dp)
-                        ) {
-                            Text(
-                                text = "INSTALL",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    letterSpacing = 0.8.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            )
-                        }
-                    }
-                }
-            } else if (availableUpdate != null) {
-                val (availVer, availUrl) = availableUpdate
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    shape = sharp,
-                    color = mono.surface,
-                    border = BorderStroke(1.dp, mono.fg)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isDownloadingUpdate) "DOWNLOADING v$availVer..." else "UPDATE v$availVer AVAILABLE",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    letterSpacing = 0.8.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = mono.fg
-                            )
-                            Text(
-                                text = if (isDownloadingUpdate) "Saving signed APK to cache" else "New GitHub release detected",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = mono.muted
-                            )
-                        }
-                        Button(
-                            enabled = !isDownloadingUpdate,
-                            onClick = {
-                                isDownloadingUpdate = true
-                                scope.launch {
-                                    val res = AppUpdater.downloadUpdate(context, prefsRepo, availVer, availUrl)
-                                    updateStatusText = when (res) {
-                                        is UpdateResult.ReadyToInstall -> "v${res.version} cached and ready to install"
-                                        is UpdateResult.Error -> "Download failed: ${res.message}"
-                                        is UpdateResult.UpToDate -> null
-                                    }
-                                    isDownloadingUpdate = false
-                                }
-                            },
-                            shape = sharp,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = mono.fg,
-                                contentColor = mono.bg
-                            ),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                            modifier = Modifier.height(36.dp)
-                        ) {
-                            if (isDownloadingUpdate) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 1.8.dp,
-                                    color = mono.bg
-                                )
-                            } else {
-                                Text(
-                                    text = "DOWNLOAD",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        letterSpacing = 0.8.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
             HorizontalDivider(color = mono.border)
 
             // BEHAVIOR SECTION
@@ -818,54 +718,257 @@ private fun MainDashboardScreen(
                 title = "Include pre-releases (-beta)",
                 subtitle = "Test beta builds alongside stable releases",
                 checked = settings.includePrereleases,
-                onCheckedChange = { scope.launch { prefsRepo.setIncludePrereleases(it) } }
+                onCheckedChange = {
+                    updateStatusText = null
+                    scope.launch { prefsRepo.setIncludePrereleases(it) }
+                }
             )
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            OutlinedButton(
-                enabled = !isCheckingUpdate && !isDownloadingUpdate,
-                onClick = {
-                    isCheckingUpdate = true
-                    updateStatusText = "Checking GitHub releases..."
-                    scope.launch {
-                        updateStatusText = when (val outcome = AppUpdater.checkForUpdateOnly(context, prefsRepo)) {
-                            is UpdateCheckOutcome.UpToDate -> "Up to date (v${BuildConfig.VERSION_NAME})"
-                            is UpdateCheckOutcome.Available -> "v${outcome.version} available — tap Download above"
-                            is UpdateCheckOutcome.ReadyToInstall -> "v${outcome.version} cached — tap Install above"
-                            is UpdateCheckOutcome.Error -> "Check failed: ${outcome.message}"
+            when (val dl = downloadState) {
+                is DownloadState.Downloading -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            val pct = dl.progress?.let { "${(it * 100).toInt()}%" } ?: "..."
+                            Text(
+                                text = "DOWNLOADING v${dl.version} ($pct)",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    letterSpacing = 0.8.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = mono.fg
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    AppUpdater.cancelDownload()
+                                    updateStatusText = "Download cancelled"
+                                },
+                                shape = sharp,
+                                border = BorderStroke(1.dp, mono.border),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Text(
+                                    text = "CANCEL",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        letterSpacing = 0.8.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = mono.fg
+                                )
+                            }
                         }
-                        isCheckingUpdate = false
+                        if (dl.progress != null) {
+                            LinearProgressIndicator(
+                                progress = { dl.progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp),
+                                color = mono.fg,
+                                trackColor = mono.border
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp),
+                                color = mono.fg,
+                                trackColor = mono.border
+                            )
+                        }
                     }
-                },
-                shape = sharp,
-                border = BorderStroke(1.dp, mono.border),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                modifier = Modifier.height(38.dp)
-            ) {
-                if (isCheckingUpdate) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 1.8.dp,
-                        color = mono.fg
-                    )
-                } else {
-                    Icon(
-                        imageVector = AppIcons.Refresh,
-                        contentDescription = null,
-                        tint = mono.fg,
-                        modifier = Modifier.size(15.dp)
-                    )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "CHECK FOR UPDATES",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        letterSpacing = 0.8.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = mono.fg
-                )
+
+                is DownloadState.Idle -> {
+                    val runCheck = {
+                        isCheckingUpdate = true
+                        updateStatusText = "Checking GitHub releases..."
+                        scope.launch {
+                            updateStatusText = when (val outcome = AppUpdater.checkForUpdateOnly(context, prefsRepo)) {
+                                is UpdateCheckOutcome.UpToDate -> "Up to date (v${BuildConfig.VERSION_NAME})"
+                                is UpdateCheckOutcome.Available -> "Update v${outcome.version} available"
+                                is UpdateCheckOutcome.ReadyToInstall -> "v${outcome.version} cached and ready to install"
+                                is UpdateCheckOutcome.Error -> "Check failed: ${outcome.message}"
+                            }
+                            isCheckingUpdate = false
+                        }
+                        Unit
+                    }
+
+                    if (cachedApkFile != null && settings.cachedApkVersion != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = { triggerInstall(cachedApkFile) },
+                                shape = sharp,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = mono.fg,
+                                    contentColor = mono.bg
+                                ),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "INSTALL v${settings.cachedApkVersion}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        letterSpacing = 0.8.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                )
+                            }
+                            OutlinedButton(
+                                enabled = !isCheckingUpdate,
+                                onClick = runCheck,
+                                shape = sharp,
+                                border = BorderStroke(1.dp, mono.border),
+                                contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                if (isCheckingUpdate) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 1.8.dp,
+                                        color = mono.fg
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = AppIcons.Refresh,
+                                        contentDescription = "Re-check updates",
+                                        tint = mono.fg,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else if (availableUpdate != null) {
+                        val (availVer, availUrl) = availableUpdate
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                enabled = !isCheckingUpdate,
+                                onClick = {
+                                    updateStatusText = null
+                                    scope.launch {
+                                        when (val res = AppUpdater.downloadUpdate(context, prefsRepo, availVer, availUrl)) {
+                                            is UpdateResult.ReadyToInstall -> {
+                                                updateStatusText = "v${res.version} ready to install"
+                                                triggerInstall(res.apkFile)
+                                            }
+                                            is UpdateResult.Cancelled -> {
+                                                updateStatusText = "Download cancelled"
+                                            }
+                                            is UpdateResult.Error -> {
+                                                updateStatusText = "Download failed: ${res.message}"
+                                            }
+                                            is UpdateResult.UpToDate -> Unit
+                                        }
+                                    }
+                                },
+                                shape = sharp,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = mono.fg,
+                                    contentColor = mono.bg
+                                ),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "DOWNLOAD v$availVer",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        letterSpacing = 0.8.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                )
+                            }
+                            OutlinedButton(
+                                enabled = !isCheckingUpdate,
+                                onClick = runCheck,
+                                shape = sharp,
+                                border = BorderStroke(1.dp, mono.border),
+                                contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                if (isCheckingUpdate) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 1.8.dp,
+                                        color = mono.fg
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = AppIcons.Refresh,
+                                        contentDescription = "Re-check updates",
+                                        tint = mono.fg,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        OutlinedButton(
+                            enabled = !isCheckingUpdate,
+                            onClick = runCheck,
+                            shape = sharp,
+                            border = BorderStroke(1.dp, mono.border),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            modifier = Modifier.height(38.dp)
+                        ) {
+                            if (isCheckingUpdate) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 1.8.dp,
+                                    color = mono.fg
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = AppIcons.Refresh,
+                                    contentDescription = null,
+                                    tint = mono.fg,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isCheckingUpdate) "CHECKING..." else "CHECK FOR UPDATES",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    letterSpacing = 0.8.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = mono.fg
+                            )
+                        }
+                    }
+                }
             }
 
             updateStatusText?.let { text ->
