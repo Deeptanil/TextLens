@@ -97,6 +97,7 @@ import com.deeptanil.textgrabber.updater.UpdateCheckOutcome
 import com.deeptanil.textgrabber.updater.UpdateNotifier
 import com.deeptanil.textgrabber.updater.UpdateResult
 import com.deeptanil.textgrabber.updater.UpdateScheduler
+import com.deeptanil.textgrabber.util.AppLogger
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -574,17 +575,8 @@ private fun MainDashboardScreen(
 
             HorizontalDivider(color = mono.border)
 
-            // BEHAVIOR SECTION
-            SectionLabel("BEHAVIOR")
-
-            MonoSwitchRow(
-                title = "Auto-dismiss after copy",
-                subtitle = "Close the overlay right after copying",
-                checked = settings.autoDismissAfterCopy,
-                onCheckedChange = { scope.launch { prefsRepo.setAutoDismissAfterCopy(it) } }
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
+            // QUICK TILE & BEHAVIOR SECTION
+            SectionLabel("QUICK TILE & BEHAVIOR")
 
             Text(
                 text = "QUICK TILE MODE",
@@ -689,6 +681,41 @@ private fun MainDashboardScreen(
                     }
                 }
             } else if (settings.tileMode == TileCaptureMode.SCREENSHOT) {
+                if (!status.instantCaptureGranted) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        shape = sharp,
+                        color = mono.surface,
+                        border = BorderStroke(1.dp, mono.border)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                text = "Screenshot mode only reads screenshots taken in the last 30s. For instant 1-tap screen capture without taking a screenshot first, use Capture mode with the 1-time ADB setup.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = mono.muted
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { copyAdbInstantCaptureCommand(context) },
+                                shape = sharp,
+                                border = BorderStroke(1.dp, mono.border),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Text(
+                                    text = "COPY ADB COMMAND",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        letterSpacing = 0.8.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = mono.fg
+                                )
+                            }
+                        }
+                    }
+                }
                 MonoSwitchRow(
                     title = "Delete screenshot after grab",
                     subtitle = "Auto-remove the temporary screenshot when done",
@@ -696,6 +723,15 @@ private fun MainDashboardScreen(
                     onCheckedChange = { scope.launch { prefsRepo.setDeleteScreenshotAfterGrab(it) } }
                 )
             }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            MonoSwitchRow(
+                title = "Auto-dismiss after copy",
+                subtitle = "Close the overlay right after copying",
+                checked = settings.autoDismissAfterCopy,
+                onCheckedChange = { scope.launch { prefsRepo.setAutoDismissAfterCopy(it) } }
+            )
 
             Spacer(modifier = Modifier.height(18.dp))
             HorizontalDivider(color = mono.border)
@@ -809,13 +845,38 @@ private fun MainDashboardScreen(
                         isCheckingUpdate = true
                         updateStatusText = "Checking GitHub releases..."
                         scope.launch {
-                            updateStatusText = when (val outcome = AppUpdater.checkForUpdateOnly(context, prefsRepo)) {
-                                is UpdateCheckOutcome.UpToDate -> "Up to date (v${BuildConfig.VERSION_NAME})"
-                                is UpdateCheckOutcome.Available -> "Update v${outcome.version} available"
-                                is UpdateCheckOutcome.ReadyToInstall -> "v${outcome.version} cached and ready to install"
-                                is UpdateCheckOutcome.Error -> "Check failed: ${outcome.message}"
+                            when (val outcome = AppUpdater.checkForUpdateOnly(context, prefsRepo)) {
+                                is UpdateCheckOutcome.UpToDate -> {
+                                    updateStatusText = "Up to date (v${BuildConfig.VERSION_NAME})"
+                                    isCheckingUpdate = false
+                                }
+                                is UpdateCheckOutcome.Available -> {
+                                    isCheckingUpdate = false
+                                    updateStatusText = "Found v${outcome.version}. Downloading..."
+                                    when (val res = AppUpdater.downloadUpdate(context, prefsRepo, outcome.version, outcome.downloadUrl, notify = false)) {
+                                        is UpdateResult.ReadyToInstall -> {
+                                            updateStatusText = "v${res.version} ready to install"
+                                            triggerInstall(res.apkFile)
+                                        }
+                                        is UpdateResult.Cancelled -> {
+                                            updateStatusText = "Download cancelled"
+                                        }
+                                        is UpdateResult.Error -> {
+                                            updateStatusText = "Download failed: ${res.message}"
+                                        }
+                                        is UpdateResult.UpToDate -> Unit
+                                    }
+                                }
+                                is UpdateCheckOutcome.ReadyToInstall -> {
+                                    isCheckingUpdate = false
+                                    updateStatusText = "v${outcome.version} ready to install"
+                                    triggerInstall(outcome.apkFile)
+                                }
+                                is UpdateCheckOutcome.Error -> {
+                                    isCheckingUpdate = false
+                                    updateStatusText = "Check failed: ${outcome.message}"
+                                }
                             }
-                            isCheckingUpdate = false
                         }
                         Unit
                     }
@@ -1000,8 +1061,8 @@ private fun MainDashboardScreen(
             Spacer(modifier = Modifier.height(18.dp))
             HorizontalDivider(color = mono.border)
 
-            // RELIABILITY SECTION
-            SectionLabel("RELIABILITY")
+            // RELIABILITY & DIAGNOSTICS SECTION
+            SectionLabel("RELIABILITY & DIAGNOSTICS")
 
             InfoRow(
                 icon = AppIcons.Battery,
@@ -1019,7 +1080,9 @@ private fun MainDashboardScreen(
                 shape = sharp,
                 border = BorderStroke(1.dp, mono.border),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                modifier = Modifier.height(36.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
             ) {
                 Text(
                     text = "BATTERY SETTINGS",
@@ -1029,6 +1092,51 @@ private fun MainDashboardScreen(
                     ),
                     color = mono.fg
                 )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { AppLogger.openGitHubIssue(context) },
+                    shape = sharp,
+                    border = BorderStroke(1.dp, mono.border),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                ) {
+                    Text(
+                        text = "REPORT ISSUE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = 0.8.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = mono.fg
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { AppLogger.shareLogs(context) },
+                    shape = sharp,
+                    border = BorderStroke(1.dp, mono.border),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                ) {
+                    Text(
+                        text = "SHARE LOGS",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = 0.8.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = mono.fg
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(20.dp))

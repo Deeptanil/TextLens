@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.deeptanil.textgrabber.BuildConfig
 import com.deeptanil.textgrabber.data.UserPreferencesRepository
+import com.deeptanil.textgrabber.util.AppLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -119,6 +120,7 @@ object AppUpdater {
         val latest = runCatching {
             fetchLatestRelease(settings.includePrereleases)
         }.getOrElse { err ->
+            AppLogger.log(context, "Updater", "Check failed: ${err.message}")
             return@withContext UpdateCheckOutcome.Error(err.message ?: "Failed to check GitHub releases")
         }
 
@@ -191,6 +193,7 @@ object AppUpdater {
             UpdateNotifier.cancelDownloading(context)
             UpdateResult.Cancelled
         } catch (e: Exception) {
+            AppLogger.log(context, "Updater", "Download error: ${e.message}")
             runCatching { tempFile.delete() }
             UpdateNotifier.cancelDownloading(context)
             UpdateResult.Error(e.message ?: "APK download failed")

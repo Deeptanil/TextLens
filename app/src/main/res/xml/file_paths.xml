@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="apk_updates" path="apk_updates/" />
     <cache-path name="shared_captures" path="shared_captures/" />
+    <cache-path name="shared_logs" path="shared_logs/" />
 </paths>

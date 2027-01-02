@@ -97,24 +97,38 @@ fun SetupScreen(
 
             SetupStepItem(
                 index = "01",
-                icon = AppIcons.Assistant,
-                title = "Default Digital Assistant",
-                badge = if (status.isDefaultAssistant) "READY" else "OPTIONAL",
-                isDone = status.isDefaultAssistant,
-                description = "Enables 1-gesture capture, or keep Gemini/Google Assistant and use the Quick Settings Tile, Widget, or Share instead.",
-                actionLabel = if (status.isDefaultAssistant) "CHANGE" else "SET DEFAULT",
-                onAction = onOpenAssistantSettings
+                icon = AppIcons.Battery,
+                title = "Unrestricted Battery",
+                badge = if (status.ignoringBatteryOptimizations) "READY" else "RECOMMENDED",
+                isDone = status.ignoringBatteryOptimizations,
+                description = "Prevents Samsung and Xiaomi devices from delaying Quick Settings Tile or Assistant launches.",
+                actionLabel = if (status.ignoringBatteryOptimizations) "UNRESTRICTED" else "CONFIGURE",
+                onAction = onOpenBatterySettings
             )
 
             HorizontalDivider(color = mono.border)
 
             SetupStepItem(
                 index = "02",
+                icon = AppIcons.Shield,
+                title = "Instant Capture (ADB)",
+                badge = if (status.instantCaptureGranted) "READY" else "RECOMMENDED",
+                isDone = status.instantCaptureGranted,
+                description = "One-time ADB permission so the Quick Settings Tile captures the screen instantly with zero confirmation dialogs.",
+                actionLabel = if (status.instantCaptureGranted) "ACTIVE" else "COPY ADB COMMAND",
+                actionEnabled = !status.instantCaptureGranted,
+                onAction = onCopyAdbCommand
+            )
+
+            HorizontalDivider(color = mono.border)
+
+            SetupStepItem(
+                index = "03",
                 icon = AppIcons.Notification,
                 title = "Update Notifications",
                 badge = if (status.notificationsGranted) "READY" else "OPTIONAL",
                 isDone = status.notificationsGranted,
-                description = "Notifies you when a new GitHub release is downloading and when the cached APK is ready to install.",
+                description = "Notifies you when a background GitHub release finishes caching and is ready to install.",
                 actionLabel = if (status.notificationsGranted) "GRANTED" else "ALLOW",
                 actionEnabled = !status.notificationsGranted,
                 onAction = onRequestNotifications
@@ -123,7 +137,7 @@ fun SetupScreen(
             HorizontalDivider(color = mono.border)
 
             SetupStepItem(
-                index = "03",
+                index = "04",
                 icon = AppIcons.Download,
                 title = "Install App Updates",
                 badge = if (status.canInstallPackages) "READY" else "OPTIONAL",
@@ -137,28 +151,14 @@ fun SetupScreen(
             HorizontalDivider(color = mono.border)
 
             SetupStepItem(
-                index = "04",
-                icon = AppIcons.Battery,
-                title = "Unrestricted Battery",
-                badge = if (status.ignoringBatteryOptimizations) "READY" else "RECOMMENDED",
-                isDone = status.ignoringBatteryOptimizations,
-                description = "Prevents Samsung/Xiaomi OEMs from killing the Assistant session service before it opens.",
-                actionLabel = if (status.ignoringBatteryOptimizations) "UNRESTRICTED" else "CONFIGURE",
-                onAction = onOpenBatterySettings
-            )
-
-            HorizontalDivider(color = mono.border)
-
-            SetupStepItem(
                 index = "05",
-                icon = AppIcons.Shield,
-                title = "Instant Capture (ADB)",
-                badge = if (status.instantCaptureGranted) "READY" else "OPTIONAL",
-                isDone = status.instantCaptureGranted,
-                description = "Optional one-time ADB command to skip Android's screen-capture prompt when using the Quick Settings tile while keeping Gemini as your assistant.",
-                actionLabel = if (status.instantCaptureGranted) "ACTIVE" else "COPY ADB COMMAND",
-                actionEnabled = !status.instantCaptureGranted,
-                onAction = onCopyAdbCommand
+                icon = AppIcons.Assistant,
+                title = "Default Digital Assistant",
+                badge = if (status.isDefaultAssistant) "READY" else "OPTIONAL",
+                isDone = status.isDefaultAssistant,
+                description = "Optional. Enables 1-gesture capture, or keep Gemini/Google Assistant and use the Quick Settings Tile or Widget instead.",
+                actionLabel = if (status.isDefaultAssistant) "CHANGE" else "SET DEFAULT",
+                onAction = onOpenAssistantSettings
             )
 
             HorizontalDivider(color = mono.border)

@@ -17,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import com.deeptanil.textgrabber.MainActivity
 import com.deeptanil.textgrabber.data.TileCaptureMode
 import com.deeptanil.textgrabber.data.UserPreferencesRepository
+import com.deeptanil.textgrabber.util.AppLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -32,6 +33,7 @@ class ScreenCaptureActivity : ComponentActivity() {
     ) { result ->
         val data = result.data
         if (result.resultCode == Activity.RESULT_OK && data != null) {
+            AppLogger.log(this, "Capture", "MediaProjection granted")
             CaptureHolder.resetFailures()
             val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
                 putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
@@ -161,6 +163,7 @@ class ScreenCaptureActivity : ComponentActivity() {
     }
 
     private fun handleFailure(message: String) {
+        AppLogger.log(this, "ScreenshotGrab", "Failed: $message (diag=${ScreenshotGrabber.lastDiagnostic})")
         val failures = CaptureHolder.recordFailure()
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         if (failures >= 2) {
