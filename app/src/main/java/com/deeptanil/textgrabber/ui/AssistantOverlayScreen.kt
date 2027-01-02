@@ -76,6 +76,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -140,6 +141,7 @@ fun AssistantOverlayScreen(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    var lastDragHapticMs by remember { mutableLongStateOf(0L) }
     val sheetEntrance = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         sheetEntrance.animateTo(
@@ -218,7 +220,12 @@ fun AssistantOverlayScreen(
                         onToggleBlock(id)
                     },
                     onSelectBlocks = { ids ->
-                        if (state.hapticFeedbackEnabled && ids.any { it !in state.selectedIds }) {
+                        val now = System.currentTimeMillis()
+                        if (state.hapticFeedbackEnabled &&
+                            ids.any { it !in state.selectedIds } &&
+                            now - lastDragHapticMs >= 120L
+                        ) {
+                            lastDragHapticMs = now
                             performSelectionHaptic(context)
                         }
                         onSelectBlocks(ids)
@@ -1043,8 +1050,18 @@ private fun InPlaceTranslationOverlay(
                 (boxH.value * 0.62f).coerceIn(10f, 19f)
             }
 
-            // Allow box to widen slightly if translated text is wider than original box, staying on screen
-            val maxAllowedWidthPx = (widthPx - padPx * 2f).toInt().coerceAtLeast(60)
+            // Do not expand horizontally into an adjacent column if another block sits immediately to the right
+            val hasRightNeighbor = blocks.any { other ->
+                other !== block &&
+                    other.bounds.left >= block.bounds.right - 12 &&
+                    other.bounds.left <= block.bounds.right + 80 &&
+                    min(other.bounds.bottom, block.bounds.bottom) > max(other.bounds.top, block.bounds.top)
+            }
+            val maxAllowedWidthPx = if (hasRightNeighbor) {
+                rect.width.toInt().coerceAtLeast(60)
+            } else {
+                (widthPx - padPx * 2f).toInt().coerceAtLeast(60)
+            }
             val minWidthPx = rect.width.toInt().coerceAtLeast(with(density) { 28.dp.toPx() }.toInt())
             val availableWidthPx = maxAllowedWidthPx.coerceAtLeast(minWidthPx)
             val boxHeightPx = rect.height.toInt().coerceAtLeast(with(density) { 18.dp.toPx() }.toInt())
@@ -1052,11 +1069,11 @@ private fun InPlaceTranslationOverlay(
             var chosenSp = startSp
             var needsWiderBox = false
 
-            // First try fitting inside original box width + height by stepping font size down
-            for (candidate in generateSequence(startSp) { it - 1f }.takeWhile { it >= 8.5f }) {
+            // First try fitting inside original box width + height by stepping font size down to 7.sp
+            for (candidate in generateSequence(startSp) { it - 0.8f }.takeWhile { it >= 7.0f }) {
                 val style = TextStyle(
                     fontSize = candidate.sp,
-                    lineHeight = (candidate * 1.18f).sp,
+                    lineHeight = (candidate * 1.08f).sp,
                     fontWeight = weight
                 )
                 val measured = textMeasurer.measure(
@@ -1070,7 +1087,7 @@ private fun InPlaceTranslationOverlay(
                     break
                 }
                 chosenSp = candidate
-                needsWiderBox = true
+                needsWiderBox = !hasRightNeighbor
             }
 
             // If still cramped at minimum font size, compute needed width up to screen width and let height wrap naturally
@@ -1114,14 +1131,14 @@ private fun InPlaceTranslationOverlay(
                         shape = RoundedCornerShape(4.dp)
                     )
                     .clickable { onToggleBlock(block.id) }
-                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                    .padding(horizontal = 3.dp, vertical = 1.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Text(
                     text = translated,
                     color = if (isSelected) Color.White else sheetFg,
                     fontSize = chosenSp.sp,
-                    lineHeight = (chosenSp * 1.18f).sp,
+                    lineHeight = (chosenSp * 1.08f).sp,
                     fontWeight = weight,
                     softWrap = true
                 )

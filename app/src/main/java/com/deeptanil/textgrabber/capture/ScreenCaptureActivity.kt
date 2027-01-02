@@ -96,12 +96,6 @@ class ScreenCaptureActivity : ComponentActivity() {
         if (result.resultCode == Activity.RESULT_OK && data != null) {
             val targetPkg = pendingTargetPackage
             val delayMs = pendingCaptureDelayMs
-            val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
-                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
-                putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
-                putExtra(ScreenCaptureService.EXTRA_CAPTURE_DELAY_MS, delayMs)
-            }
-            ContextCompat.startForegroundService(this, serviceIntent)
             if (targetPkg != null) {
                 packageManager.getLaunchIntentForPackage(targetPkg)?.apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
@@ -111,6 +105,12 @@ class ScreenCaptureActivity : ComponentActivity() {
             } else if (delayMs > 1000L) {
                 moveTaskToBack(true)
             }
+            val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
+                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+                putExtra(ScreenCaptureService.EXTRA_CAPTURE_DELAY_MS, delayMs)
+            }
+            ContextCompat.startForegroundService(this, serviceIntent)
         }
         finish()
     }
@@ -129,16 +129,12 @@ class ScreenCaptureActivity : ComponentActivity() {
         }
 
         if (captureTarget == TARGET_LAST_APP && hasUsageStatsPermission()) {
-            lifecycleScope.launch {
-                val latest = withContext(Dispatchers.IO) {
-                    val launcherPkg = resolveDefaultLauncherPackage()
-                    queryLaunchableApps(useRecentOrder = true)
-                        .firstOrNull { it.lastTimeUsedMs > 0L && it.packageName != launcherPkg }
-                }
-                if (latest != null) {
-                    launchAppAndCapture(latest.packageName)
-                    return@launch
-                }
+            val launcherPkg = resolveDefaultLauncherPackage()
+            val latest = queryLaunchableApps(useRecentOrder = true)
+                .firstOrNull { it.lastTimeUsedMs > 0L && it.packageName != launcherPkg }
+            if (latest != null) {
+                launchAppAndCapture(latest.packageName)
+                return
             }
         }
 
@@ -239,8 +235,8 @@ class ScreenCaptureActivity : ComponentActivity() {
                 val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
                 val now = System.currentTimeMillis()
                 val stats = usm.queryUsageStats(
-                    UsageStatsManager.INTERVAL_DAILY,
-                    now - 24L * 60L * 60L * 1000L,
+                    UsageStatsManager.INTERVAL_BEST,
+                    now - 48L * 60L * 60L * 1000L,
                     now
                 )
                 stats

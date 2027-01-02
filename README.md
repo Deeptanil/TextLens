@@ -8,9 +8,9 @@ Website: **[textlens.deeptanil.in](https://textlens.deeptanil.in)** | Downloads:
 
 ## Screenshots
 
-| Capture Overlay | Minimal Monochrome App |
-| :---: | :---: |
-| <img src="docs/screenshots/01-overlay.jpg" alt="TextLens capture overlay" width="280" /> | <img src="docs/screenshots/02-app.jpg" alt="TextLens app settings" width="280" /> |
+| In-Place Translation Overlay | QR Code Detection | Minimal Monochrome App |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/01-overlay.jpg" alt="TextLens in-place translation overlay" width="240" /> | <img src="docs/screenshots/04-qr.jpg" alt="TextLens QR code detection overlay" width="240" /> | <img src="docs/screenshots/02-app.jpg" alt="TextLens app settings" width="240" /> |
 
 <p align="center">
   <img src="docs/screenshots/03-website.jpg" alt="TextLens website at textlens.deeptanil.in" width="760" />
