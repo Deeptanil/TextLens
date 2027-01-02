@@ -16,6 +16,7 @@ import com.deeptanil.textgrabber.MainActivity
 import com.deeptanil.textgrabber.data.TileCaptureMode
 import com.deeptanil.textgrabber.data.UserPreferencesRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -82,23 +83,31 @@ class ScreenCaptureActivity : ComponentActivity() {
         handled = true
 
         lifecycleScope.launch {
-            // 1. Check clipboard first (handles SnapFade and copied images without gallery permission)
-            val fromClipboard = withContext(Dispatchers.IO) {
-                ScreenshotGrabber.grabFromClipboard(this@ScreenCaptureActivity)
-            }
-            if (fromClipboard != null) {
-                CaptureHolder.set(fromClipboard.bitmap, fromClipboard.mediaUri)
-                startActivity(
-                    Intent(this@ScreenCaptureActivity, TextOverlayActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
-                )
-                finish()
-                return@launch
+            // Wait for Quick Settings shade to finish collapsing before reading clipboard
+            delay(220L)
+            var clipUri = ScreenshotGrabber.peekClipboardImageUri(this@ScreenCaptureActivity)
+            if (clipUri == null) {
+                delay(200L)
+                clipUri = ScreenshotGrabber.peekClipboardImageUri(this@ScreenCaptureActivity)
             }
 
-            // 2. Otherwise fall back to MediaStore gallery screenshots
+            if (clipUri != null) {
+                val bmp = withContext(Dispatchers.IO) {
+                    ScreenshotGrabber.loadFromUri(this@ScreenCaptureActivity, clipUri)
+                }
+                if (bmp != null) {
+                    CaptureHolder.set(bmp, mediaUri = null)
+                    startActivity(
+                        Intent(this@ScreenCaptureActivity, TextOverlayActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                    )
+                    finish()
+                    return@launch
+                }
+            }
+
             if (!ScreenshotGrabber.hasMediaPermission(this@ScreenCaptureActivity)) {
-                handleFailure("Allow Photos/Media access in TextLens or copy a screenshot first.")
+                handleFailure("Allow Photos access in TextLens or copy a screenshot first.")
                 return@launch
             }
 
@@ -113,7 +122,12 @@ class ScreenCaptureActivity : ComponentActivity() {
                 )
                 finish()
             } else {
-                handleFailure("No screenshot found in clipboard or gallery.")
+                val msg = if (ScreenshotGrabber.hasLimitedMediaPermission(this@ScreenCaptureActivity)) {
+                    "Photos access is limited. Set Photos to Allow All in Settings."
+                } else {
+                    "No screenshot found in clipboard or gallery."
+                }
+                handleFailure(msg)
             }
         }
     }

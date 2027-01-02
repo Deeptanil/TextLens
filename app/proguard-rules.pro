@@ -6,6 +6,7 @@
 -keep class com.deeptanil.textgrabber.capture.TextGrabTileService { *; }
 -keep class com.deeptanil.textgrabber.capture.ScreenCaptureService { *; }
 -keep class com.deeptanil.textgrabber.capture.TextLensWidgetProvider { *; }
+-keep class com.deeptanil.textgrabber.capture.TextLensMiniWidgetProvider { *; }
 
 # WorkManager Worker
 -keep class com.deeptanil.textgrabber.updater.UpdateCheckWorker { *; }

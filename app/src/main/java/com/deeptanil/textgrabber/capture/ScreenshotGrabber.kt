@@ -26,33 +26,38 @@ object ScreenshotGrabber {
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
 
-    fun hasMediaPermission(context: Context): Boolean {
-        val full = ContextCompat.checkSelfPermission(context, requiredPermission()) ==
+    fun hasFullMediaPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, requiredPermission()) ==
             PackageManager.PERMISSION_GRANTED
-        if (full) return true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            return ContextCompat.checkSelfPermission(
+
+    fun hasLimitedMediaPermission(context: Context): Boolean {
+        if (hasFullMediaPermission(context)) return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
             ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            false
         }
-        return false
     }
 
-    fun grabFromClipboard(context: Context): GrabbedScreenshot? {
+    fun hasMediaPermission(context: Context): Boolean =
+        hasFullMediaPermission(context) || hasLimitedMediaPermission(context)
+
+    /** Must be called on the Main thread after the Activity has window focus. */
+    fun peekClipboardImageUri(context: Context): Uri? {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             ?: return null
         val clip = cm.primaryClip ?: return null
         if (clip.itemCount <= 0) return null
 
-        val item = clip.getItemAt(0)
-        val uri = item.uri ?: return null
-        val mime = context.contentResolver.getType(uri)
-        val isImage = mime == null || mime.startsWith("image/", ignoreCase = true)
-        if (!isImage) return null
-
-        val bmp = loadFromUri(context, uri) ?: return null
-        return GrabbedScreenshot(bmp, mediaUri = null)
+        val uri = clip.getItemAt(0).uri ?: return null
+        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        val maybeImage = mime == null ||
+            mime.startsWith("image/", ignoreCase = true) ||
+            mime.equals("application/octet-stream", ignoreCase = true)
+        return if (maybeImage) uri else null
     }
 
     fun grabLatestScreenshot(context: Context): GrabbedScreenshot? {
@@ -83,42 +88,47 @@ object ScreenshotGrabber {
         val nowSec = System.currentTimeMillis() / 1000L
         var recentFallbackUri: Uri? = null
 
-        context.contentResolver.query(
-            collection,
-            projection,
-            null,
-            null,
-            sortOrder
-        )?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
-            val modCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_MODIFIED)
-            val addCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
-            val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
-            val bucketCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
-            val pathCol = cursor.getColumnIndexOrThrow(pathColumn)
+        runCatching {
+            context.contentResolver.query(
+                collection,
+                projection,
+                null,
+                null,
+                sortOrder
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndex(MediaStore.Images.Media._ID)
+                val modCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_MODIFIED)
+                val addCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_ADDED)
+                val nameCol = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
+                val bucketCol = cursor.getColumnIndex(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+                val pathCol = cursor.getColumnIndex(pathColumn)
+                if (idCol < 0) return@use
 
-            var inspected = 0
-            while (cursor.moveToNext() && inspected < 30) {
-                inspected++
-                val id = cursor.getLong(idCol)
-                val uri = ContentUris.withAppendedId(collection, id)
+                var inspected = 0
+                while (cursor.moveToNext() && inspected < 40) {
+                    inspected++
+                    val id = cursor.getLong(idCol)
+                    val uri = ContentUris.withAppendedId(collection, id)
 
-                val name = cursor.getString(nameCol) ?: ""
-                val bucket = cursor.getString(bucketCol) ?: ""
-                val path = cursor.getString(pathCol) ?: ""
-                val isScreenshot = bucket.contains("screenshot", ignoreCase = true) ||
-                    path.contains("screenshot", ignoreCase = true) ||
-                    name.contains("screenshot", ignoreCase = true)
+                    val name = if (nameCol >= 0) cursor.getString(nameCol) ?: "" else ""
+                    val bucket = if (bucketCol >= 0) cursor.getString(bucketCol) ?: "" else ""
+                    val path = if (pathCol >= 0) cursor.getString(pathCol) ?: "" else ""
+                    val isScreenshot = bucket.contains("screenshot", ignoreCase = true) ||
+                        path.contains("screenshot", ignoreCase = true) ||
+                        name.contains("screenshot", ignoreCase = true)
 
-                if (isScreenshot) {
-                    val bmp = loadFromUri(context, uri)
-                    if (bmp != null) return GrabbedScreenshot(bmp, uri)
-                }
+                    if (isScreenshot) {
+                        val bmp = loadFromUri(context, uri)
+                        if (bmp != null) return GrabbedScreenshot(bmp, uri)
+                    }
 
-                if (recentFallbackUri == null) {
-                    val ts = maxOf(cursor.getLong(modCol), cursor.getLong(addCol))
-                    if (nowSec - ts <= 60L) {
-                        recentFallbackUri = uri
+                    if (recentFallbackUri == null) {
+                        val mod = if (modCol >= 0) cursor.getLong(modCol) else 0L
+                        val add = if (addCol >= 0) cursor.getLong(addCol) else 0L
+                        val ts = maxOf(mod, add)
+                        if (nowSec - ts <= 120L) {
+                            recentFallbackUri = uri
+                        }
                     }
                 }
             }
