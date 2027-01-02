@@ -1,6 +1,7 @@
 package com.deeptanil.textgrabber.updater
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -60,6 +61,7 @@ object UpdateScheduler {
         val request = OneTimeWorkRequestBuilder<ApkDownloadWorker>()
             .setConstraints(networkConstraints)
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30L, TimeUnit.SECONDS)
             .setInputData(
                 workDataOf(
                     ApkDownloadWorker.KEY_VERSION to version,

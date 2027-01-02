@@ -101,9 +101,11 @@ object AppUpdater {
         }
     }
 
-    private fun clearCachedApks(context: Context) {
+    private fun clearCachedApks(context: Context, keepNames: Set<String> = emptySet()) {
         getUpdatesDir(context).listFiles()?.forEach { file ->
-            runCatching { file.delete() }
+            if (file.name !in keepNames) {
+                runCatching { file.delete() }
+            }
         }
     }
 
@@ -164,11 +166,10 @@ object AppUpdater {
         }
 
         val dir = getUpdatesDir(context)
-        clearCachedApks(context)
-
         val finalName = "TextLens-v$version.apk"
         val tempFile = File(dir, "$finalName.tmp")
         val finalFile = File(dir, finalName)
+        clearCachedApks(context, keepNames = setOf(finalName, tempFile.name))
 
         return@withContext try {
             downloadFileWithProgress(downloadUrl, tempFile, version)
@@ -189,14 +190,15 @@ object AppUpdater {
             }
             UpdateResult.ReadyToInstall(version, finalFile)
         } catch (_: CancellationException) {
-            runCatching { tempFile.delete() }
+            if (cancelRequested.get()) {
+                runCatching { tempFile.delete() }
+            }
             UpdateNotifier.cancelDownloading(context)
             UpdateResult.Cancelled
         } catch (e: Exception) {
-            AppLogger.log(context, "Updater", "Download error: ${e.message}")
-            runCatching { tempFile.delete() }
+            AppLogger.log(context, "Updater", "Download paused/error (partial kept): ${e.message}")
             UpdateNotifier.cancelDownloading(context)
-            UpdateResult.Error(e.message ?: "APK download failed")
+            UpdateResult.Error(e.message ?: "APK download paused")
         } finally {
             _downloadState.value = DownloadState.Idle
             isDownloadingFlag.set(false)
@@ -282,25 +284,42 @@ object AppUpdater {
         target: File,
         version: String
     ) {
+        val existingBytes = if (target.exists()) target.length() else 0L
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             instanceFollowRedirects = true
             connectTimeout = TIMEOUT_MS
             readTimeout = 30_000
             setRequestProperty("User-Agent", "TextLens-Android/${BuildConfig.VERSION_NAME}")
+            if (existingBytes > 0L) {
+                setRequestProperty("Range", "bytes=$existingBytes-")
+            }
         }
         try {
             val code = conn.responseCode
+            if (code == 416) {
+                runCatching { target.delete() }
+                throw IllegalStateException("Download range reset (HTTP 416)")
+            }
             if (code !in 200..299) {
                 throw IllegalStateException("Download HTTP $code")
             }
-            val totalBytes = conn.contentLengthLong
+
+            val isPartial = code == HttpURLConnection.HTTP_PARTIAL && existingBytes > 0L
+            val contentLen = conn.contentLengthLong
+            val totalBytes = if (isPartial) {
+                parseTotalBytesFromContentRange(conn.getHeaderField("Content-Range"))
+                    ?: if (contentLen > 0L) existingBytes + contentLen else -1L
+            } else {
+                contentLen
+            }
+
             val buffer = ByteArray(16 * 1024)
-            var bytesReadTotal = 0L
+            var bytesReadTotal = if (isPartial) existingBytes else 0L
             var lastEmitMs = 0L
 
             conn.inputStream.use { input ->
-                FileOutputStream(target).use { output ->
+                FileOutputStream(target, isPartial).use { output ->
                     while (true) {
                         currentCoroutineContext().ensureActive()
                         if (cancelRequested.get()) {
@@ -332,6 +351,13 @@ object AppUpdater {
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun parseTotalBytesFromContentRange(header: String?): Long? {
+        if (header.isNullOrBlank()) return null
+        val slash = header.lastIndexOf('/')
+        if (slash == -1 || slash == header.lastIndex) return null
+        return header.substring(slash + 1).trim().toLongOrNull()
     }
 
     fun buildInstallIntent(context: Context, apkFile: File): Intent {
