@@ -836,7 +836,7 @@ private fun MainDashboardScreen(
                                 onClick = {
                                     updateStatusText = null
                                     scope.launch {
-                                        when (val res = AppUpdater.downloadUpdate(context, prefsRepo, availVer, availUrl)) {
+                                        when (val res = AppUpdater.downloadUpdate(context, prefsRepo, availVer, availUrl, notify = false)) {
                                             is UpdateResult.ReadyToInstall -> {
                                                 updateStatusText = "v${res.version} ready to install"
                                                 triggerInstall(res.apkFile)

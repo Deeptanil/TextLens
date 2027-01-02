@@ -144,7 +144,8 @@ object AppUpdater {
         context: Context,
         prefs: UserPreferencesRepository,
         version: String,
-        downloadUrl: String
+        downloadUrl: String,
+        notify: Boolean = true
     ): UpdateResult = withContext(Dispatchers.IO) {
         if (!isDownloadingFlag.compareAndSet(false, true)) {
             return@withContext UpdateResult.Error("Download already in progress")
@@ -154,8 +155,10 @@ object AppUpdater {
         _downloadState.value = DownloadState.Downloading(version, null, 0L, -1L)
 
         val settings = prefs.getSettings()
-        if (settings.updateNotificationsEnabled) {
+        if (notify && settings.updateNotificationsEnabled) {
             UpdateNotifier.showDownloading(context, version)
+        } else {
+            UpdateNotifier.cancelAll(context)
         }
 
         val dir = getUpdatesDir(context)
@@ -176,7 +179,7 @@ object AppUpdater {
 
             prefs.setCachedApk(version, finalName)
             prefs.setAvailableUpdate(null, null)
-            if (settings.updateNotificationsEnabled) {
+            if (notify && settings.updateNotificationsEnabled) {
                 UpdateNotifier.showReadyToInstall(context, version)
                 prefs.setLastNotifiedVersion(version)
             } else {

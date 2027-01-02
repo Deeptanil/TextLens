@@ -9,8 +9,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
+import java.io.File
 
 data class GrabbedScreenshot(
     val bitmap: Bitmap,
@@ -19,7 +21,7 @@ data class GrabbedScreenshot(
 
 object ScreenshotGrabber {
 
-    private const val MAX_AGE_SEC = 30L // 30 seconds
+    private const val MAX_AGE_SEC = 30L
     private const val MAX_AGE_MS = 30_000L
 
     fun requiredPermission(): String =
@@ -86,7 +88,9 @@ object ScreenshotGrabber {
         val projection = arrayOf(
             MediaStore.Images.Media._ID,
             MediaStore.Images.Media.DATE_MODIFIED,
-            MediaStore.Images.Media.DATE_ADDED
+            MediaStore.Images.Media.DATE_ADDED,
+            MediaStore.Images.Media.DISPLAY_NAME,
+            pathColumn
         )
 
         val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -95,54 +99,89 @@ object ScreenshotGrabber {
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         }
 
-        val minTs = (System.currentTimeMillis() / 1000L) - MAX_AGE_SEC
-        val sortOrder = "${MediaStore.Images.Media.DATE_MODIFIED} DESC, ${MediaStore.Images.Media.DATE_ADDED} DESC"
+        val nowSec = System.currentTimeMillis() / 1000L
+        var recentFallbackUri: Uri? = null
 
-        // 1. Recent screenshots (last 3 minutes) in Screenshots folder or filename
-        val selection = "(${MediaStore.Images.Media.DATE_MODIFIED} >= ? OR ${MediaStore.Images.Media.DATE_ADDED} >= ?) AND " +
-            "(${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} LIKE ? OR $pathColumn LIKE ? OR ${MediaStore.Images.Media.DISPLAY_NAME} LIKE ?)"
-        val args = arrayOf(minTs.toString(), minTs.toString(), "%Screenshot%", "%Screenshot%", "%Screenshot%")
-
+        // Query newest inserted rows by _ID DESC (avoids OEM SQL LIKE / timestamp quirks)
         runCatching {
             context.contentResolver.query(
                 collection,
                 projection,
-                selection,
-                args,
-                sortOrder
+                null,
+                null,
+                "${MediaStore.Images.Media._ID} DESC"
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndex(MediaStore.Images.Media._ID)
-                if (idCol >= 0) {
-                    var tries = 0
-                    while (cursor.moveToNext() && tries < 5) {
-                        tries++
-                        val uri = ContentUris.withAppendedId(collection, cursor.getLong(idCol))
+                val modCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_MODIFIED)
+                val addCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_ADDED)
+                val nameCol = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
+                val pathCol = cursor.getColumnIndex(pathColumn)
+                if (idCol < 0) return@use
+
+                var inspected = 0
+                while (cursor.moveToNext() && inspected < 15) {
+                    inspected++
+                    val mod = normalizeSeconds(if (modCol >= 0) cursor.getLong(modCol) else 0L)
+                    val add = normalizeSeconds(if (addCol >= 0) cursor.getLong(addCol) else 0L)
+                    val ts = maxOf(mod, add)
+                    if (ts <= 0L || nowSec - ts > MAX_AGE_SEC) continue
+
+                    val uri = ContentUris.withAppendedId(collection, cursor.getLong(idCol))
+                    val name = if (nameCol >= 0) cursor.getString(nameCol) ?: "" else ""
+                    val path = if (pathCol >= 0) cursor.getString(pathCol) ?: "" else ""
+                    val isScreenshot = path.contains("screenshot", ignoreCase = true) ||
+                        name.contains("screenshot", ignoreCase = true)
+
+                    if (isScreenshot) {
                         val bmp = loadFromUri(context, uri)
                         if (bmp != null) return GrabbedScreenshot(bmp, uri)
+                    } else if (recentFallbackUri == null) {
+                        recentFallbackUri = uri
                     }
                 }
             }
         }
 
-        // 2. Fallback: newest image saved in the last 3 minutes (for localized screenshot folders)
-        runCatching {
-            context.contentResolver.query(
-                collection,
-                projection,
-                "${MediaStore.Images.Media.DATE_MODIFIED} >= ? OR ${MediaStore.Images.Media.DATE_ADDED} >= ?",
-                arrayOf(minTs.toString(), minTs.toString()),
-                sortOrder
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndex(MediaStore.Images.Media._ID)
-                if (idCol >= 0 && cursor.moveToFirst()) {
-                    val uri = ContentUris.withAppendedId(collection, cursor.getLong(idCol))
-                    val bmp = loadFromUri(context, uri)
-                    if (bmp != null) return GrabbedScreenshot(bmp, uri)
-                }
-            }
+        if (recentFallbackUri != null) {
+            val bmp = loadFromUri(context, recentFallbackUri!!)
+            if (bmp != null) return GrabbedScreenshot(bmp, recentFallbackUri)
         }
 
-        return null
+        // Direct filesystem fallback for common screenshot folders
+        return grabFromScreenshotFolders()
+    }
+
+    private fun normalizeSeconds(raw: Long): Long =
+        if (raw > 10_000_000_000L) raw / 1000L else raw
+
+    private fun grabFromScreenshotFolders(): GrabbedScreenshot? {
+        val nowMs = System.currentTimeMillis()
+        val extRoot = Environment.getExternalStorageDirectory()
+        val candidates = listOf(
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Screenshots"),
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "Screenshots"),
+            File(extRoot, "Screenshots")
+        )
+
+        val newest = candidates
+            .asSequence()
+            .filter { it.exists() && it.isDirectory }
+            .flatMap { dir -> dir.listFiles()?.asSequence() ?: emptySequence() }
+            .filter { file ->
+                file.isFile &&
+                    !file.name.startsWith(".") &&
+                    nowMs - file.lastModified() in 0..MAX_AGE_MS &&
+                    (file.extension.equals("png", true) ||
+                        file.extension.equals("jpg", true) ||
+                        file.extension.equals("jpeg", true) ||
+                        file.extension.equals("webp", true))
+            }
+            .maxByOrNull { it.lastModified() }
+            ?: return null
+
+        val bmp = runCatching { BitmapFactory.decodeFile(newest.absolutePath) }.getOrNull()
+            ?: return null
+        return GrabbedScreenshot(bmp, mediaUri = null)
     }
 
     fun loadFromUri(context: Context, uri: Uri): Bitmap? = runCatching {
