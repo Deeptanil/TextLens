@@ -2,11 +2,16 @@ package com.deeptanil.textgrabber.ui
 
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -60,6 +65,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +80,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -95,8 +102,10 @@ import com.deeptanil.textgrabber.assistant.SelectionGranularity
 import com.deeptanil.textgrabber.ui.icons.AppIcons
 import com.deeptanil.textgrabber.ui.theme.GoogleBrandColors
 import com.deeptanil.textgrabber.ui.theme.LocalMonoPalette
+import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 @Composable
 fun AssistantOverlayScreen(
@@ -120,6 +129,16 @@ fun AssistantOverlayScreen(
     onDismiss: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
+    val sheetEntrance = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        sheetEntrance.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = 0.78f,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
+    }
     val isDark = LocalMonoPalette.current.bg.luminance() < 0.5f
     val sheetBg = if (isDark) Color(0xFF1E1F22) else Color(0xFFFFFFFF)
     val sheetFg = if (isDark) Color(0xFFE3E3E3) else Color(0xFF1F1F1F)
@@ -221,6 +240,10 @@ fun AssistantOverlayScreen(
                             onToggleBlock(id)
                         }
                     )
+                }
+
+                if (state.isScanning) {
+                    ScreenScanShimmer(modifier = Modifier.fillMaxSize())
                 }
             }
 
@@ -484,9 +507,20 @@ fun AssistantOverlayScreen(
                 }
             }
 
-            // Classic Assistant Bottom Sheet (28dp top corners + moving 4-color ambient glow)
+            // Classic Assistant Bottom Sheet (28dp top corners + expressive spring entrance + 4-color glow)
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        translationY = (1f - sheetEntrance.value) * 160f
+                        alpha = sheetEntrance.value.coerceIn(0f, 1f)
+                    }
+                    .animateContentSize(
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    ),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 color = sheetBg,
                 tonalElevation = 12.dp,
@@ -535,6 +569,7 @@ fun AssistantOverlayScreen(
                                 ) {
                                     AssistantDotsIcon(
                                         tint = sheetFg,
+                                        isScanning = state.isScanning,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
@@ -1229,36 +1264,82 @@ private fun LanguageOptionChip(
 }
 
 @Composable
+private fun ScreenScanShimmer(modifier: Modifier = Modifier) {
+    val infiniteTransition = rememberInfiniteTransition(label = "scan_shimmer")
+    val progress by infiniteTransition.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_progress"
+    )
+
+    Canvas(modifier = modifier) {
+        val band = size.height * 0.28f
+        val yCenter = size.height * progress
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    GoogleBrandColors.Blue.copy(alpha = 0.16f),
+                    GoogleBrandColors.Green.copy(alpha = 0.14f),
+                    Color.Transparent
+                ),
+                startY = yCenter - band,
+                endY = yCenter + band
+            ),
+            size = size
+        )
+    }
+}
+
+@Composable
 private fun AssistantDotsIcon(
     tint: Color,
+    isScanning: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val infiniteTransition = rememberInfiniteTransition(label = "dots_bounce")
+    val phase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "dots_phase"
+    )
+
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        // Large primary dot
+        val amp = if (isScanning) h * 0.10f else 0f
+        val dy1 = sin(phase) * amp
+        val dy2 = sin(phase + 0.9f) * amp
+        val dy3 = sin(phase + 1.8f) * amp
+        val dy4 = sin(phase + 2.7f) * amp
+
         drawCircle(
-            color = tint,
+            color = if (isScanning) GoogleBrandColors.Blue else tint,
             radius = w * 0.23f,
-            center = Offset(w * 0.30f, h * 0.38f)
+            center = Offset(w * 0.30f, h * 0.38f + dy1)
         )
-        // Medium dot
         drawCircle(
-            color = tint,
+            color = if (isScanning) GoogleBrandColors.Red else tint,
             radius = w * 0.12f,
-            center = Offset(w * 0.68f, h * 0.56f)
+            center = Offset(w * 0.68f, h * 0.56f + dy2)
         )
-        // Bottom dot
         drawCircle(
-            color = tint,
+            color = if (isScanning) GoogleBrandColors.Yellow else tint,
             radius = w * 0.14f,
-            center = Offset(w * 0.68f, h * 0.84f)
+            center = Offset(w * 0.68f, h * 0.84f + dy3)
         )
-        // Tiny top-right accent dot
         drawCircle(
-            color = tint,
+            color = if (isScanning) GoogleBrandColors.Green else tint,
             radius = w * 0.06f,
-            center = Offset(w * 0.86f, h * 0.34f)
+            center = Offset(w * 0.86f, h * 0.34f + dy4)
         )
     }
 }

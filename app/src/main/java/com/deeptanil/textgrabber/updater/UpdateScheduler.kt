@@ -6,8 +6,10 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.deeptanil.textgrabber.data.UserPreferencesRepository
 import java.util.concurrent.TimeUnit
 
@@ -49,6 +51,25 @@ object UpdateScheduler {
 
         WorkManager.getInstance(context).enqueueUniqueWork(
             ONE_TIME_WORK_NAME,
+            ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    fun enqueueDownload(context: Context, version: String, downloadUrl: String) {
+        val request = OneTimeWorkRequestBuilder<ApkDownloadWorker>()
+            .setConstraints(networkConstraints)
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setInputData(
+                workDataOf(
+                    ApkDownloadWorker.KEY_VERSION to version,
+                    ApkDownloadWorker.KEY_URL to downloadUrl
+                )
+            )
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "textlens_apk_download_$version",
             ExistingWorkPolicy.KEEP,
             request
         )

@@ -744,19 +744,11 @@ private fun MainDashboardScreen(
                                 is UpdateCheckOutcome.Available -> {
                                     isCheckingUpdate = false
                                     updateStatusText = "Downloading v${outcome.version}..."
-                                    when (val res = AppUpdater.downloadUpdate(context, prefsRepo, outcome.version, outcome.downloadUrl, notify = false)) {
-                                        is UpdateResult.ReadyToInstall -> {
-                                            updateStatusText = "v${res.version} ready"
-                                            triggerInstall(res.apkFile)
-                                        }
-                                        is UpdateResult.Cancelled -> {
-                                            updateStatusText = "Cancelled"
-                                        }
-                                        is UpdateResult.Error -> {
-                                            updateStatusText = "Failed: ${res.message}"
-                                        }
-                                        is UpdateResult.UpToDate -> Unit
-                                    }
+                                    UpdateScheduler.enqueueDownload(
+                                        context.applicationContext,
+                                        outcome.version,
+                                        outcome.downloadUrl
+                                    )
                                 }
                                 is UpdateCheckOutcome.ReadyToInstall -> {
                                     isCheckingUpdate = false
@@ -838,22 +830,12 @@ private fun MainDashboardScreen(
                             Button(
                                 enabled = !isCheckingUpdate,
                                 onClick = {
-                                    updateStatusText = null
-                                    scope.launch {
-                                        when (val res = AppUpdater.downloadUpdate(context, prefsRepo, availVer, availUrl, notify = false)) {
-                                            is UpdateResult.ReadyToInstall -> {
-                                                updateStatusText = "v${res.version} ready to install"
-                                                triggerInstall(res.apkFile)
-                                            }
-                                            is UpdateResult.Cancelled -> {
-                                                updateStatusText = "Download cancelled"
-                                            }
-                                            is UpdateResult.Error -> {
-                                                updateStatusText = "Download failed: ${res.message}"
-                                            }
-                                            is UpdateResult.UpToDate -> Unit
-                                        }
-                                    }
+                                    updateStatusText = "Downloading v$availVer..."
+                                    UpdateScheduler.enqueueDownload(
+                                        context.applicationContext,
+                                        availVer,
+                                        availUrl
+                                    )
                                 },
                                 shape = sharp,
                                 colors = ButtonDefaults.buttonColors(

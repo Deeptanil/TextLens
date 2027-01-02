@@ -282,70 +282,69 @@
       </div>
     </section>
 
-    <!-- Core Architecture -->
-    <section class="section" id="features">
+    <!-- Real Screenshots -->
+    <section class="section" id="screenshots">
       <div class="container">
-        <span class="kicker">01 ARCHITECTURE</span>
-        <h2 class="section-title">Built to stay out of your way.</h2>
+        <h2 class="section-title">On your phone.</h2>
         <p class="section-sub">
-          Minimal monochrome settings interface paired with the familiar classic Assistant capture overlay.
+          Classic Assistant capture overlay on screen, minimal monochrome controls in the app.
         </p>
 
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-head">
-              <span class="card-index">01</span>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 3l7 3v5.5c0 4.4-3 8.1-7 9.5-4-1.4-7-5.1-7-9.5V6l7-3z"/>
-              </svg>
-            </div>
-            <h3 class="card-title">Banking &amp; UPI Safe</h3>
-            <p class="card-body">
-              Never declares <code>BIND_ACCESSIBILITY_SERVICE</code>. Payment, banking, and enterprise apps will never ask you to disable it.
-            </p>
-            <span class="tag">Zero Accessibility</span>
-          </div>
+        <div class="shots-grid">
+          <figure class="shot-card">
+            <img src="/screenshots/01-overlay.jpg" alt="TextLens capture overlay on Android" loading="lazy" />
+            <figcaption class="shot-caption">
+              Tap or drag to select paragraphs, lines, or words. Includes in-place translation and QR detection.
+            </figcaption>
+          </figure>
+          <figure class="shot-card">
+            <img src="/screenshots/02-app.jpg" alt="TextLens minimal monochrome app settings" loading="lazy" />
+            <figcaption class="shot-caption">
+              Setup checklist, background APK updater, theme selector, and shareable diagnostics.
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
 
-          <div class="card">
-            <div class="card-head">
-              <span class="card-index">02</span>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 7h16M4 12h13M4 17h9"/>
-              </svg>
-            </div>
-            <h3 class="card-title">Dual Offline Extraction</h3>
-            <p class="card-body">
-              Merges native <code>AssistStructure</code> nodes with downscaled offline Google ML Kit OCR to grab text from images, WebViews, and Flutter apps.
-            </p>
-            <span class="tag">Para / Line / Word</span>
-          </div>
+    <!-- Architecture & Triggers -->
+    <section class="section" id="features">
+      <div class="container">
+        <h2 class="section-title">How TextLens works.</h2>
+        <p class="section-sub">
+          Built around Android's native Assistant and MediaProjection APIs so it never touches AccessibilityService.
+        </p>
 
-          <div class="card">
-            <div class="card-head">
-              <span class="card-index">03</span>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>
-              </svg>
+        <div class="editorial-list">
+          <div class="editorial-row">
+            <div class="editorial-label">Safe for banking &amp; UPI</div>
+            <div class="editorial-desc">
+              Never declares <code>BIND_ACCESSIBILITY_SERVICE</code>. Payment, banking, and enterprise apps will not flag or lock you out.
             </div>
-            <h3 class="card-title">Smart Actions + Gemini</h3>
-            <p class="card-body">
-              Detects URLs, emails, and phone numbers for 1-tap <strong>OPEN</strong> / <strong>MAIL</strong> / <strong>CALL</strong>, or sends the captured screen + selected text straight to Gemini.
-            </p>
-            <span class="tag">Entity Detection</span>
           </div>
-
-          <div class="card">
-            <div class="card-head">
-              <span class="card-index">04</span>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/>
-              </svg>
+          <div class="editorial-row">
+            <div class="editorial-label">Offline OCR + AssistStructure</div>
+            <div class="editorial-desc">
+              Combines native Android view text with offline Google ML Kit OCR to read images, WebViews, and Flutter apps. Switch between <strong>PARA</strong>, <strong>LINE</strong>, and <strong>WORD</strong> granularity anytime.
             </div>
-            <h3 class="card-title">GitHub Auto-Updater</h3>
-            <p class="card-body">
-              Checks GitHub Releases daily and on use, automatically downloads and starts the signed APK installer, and cleans up obsolete cached APKs.
-            </p>
-            <span class="tag">Beta Opt-In</span>
+          </div>
+          <div class="editorial-row">
+            <div class="editorial-label">In-place Translate &amp; QR</div>
+            <div class="editorial-desc">
+              Auto-detects screen language and overlays translations directly onto detected text blocks, while highlighting QR codes and barcodes for 1-tap open or copy.
+            </div>
+          </div>
+          <div class="editorial-row">
+            <div class="editorial-label">Smart Actions + Gemini</div>
+            <div class="editorial-desc">
+              Recognizes URLs, emails, and phone numbers for instant <strong>OPEN</strong>, <strong>MAIL</strong>, and <strong>CALL</strong> actions, or forwards the screenshot and selection straight to Gemini.
+            </div>
+          </div>
+          <div class="editorial-row">
+            <div class="editorial-label">Background Auto-Updater</div>
+            <div class="editorial-desc">
+              Checks GitHub Releases daily, downloads signed APKs in the background via WorkManager, caches them locally, and opens the system installer directly from the notification.
+            </div>
           </div>
         </div>
       </div>
@@ -354,44 +353,29 @@
     <!-- Triggers -->
     <section class="section" id="triggers">
       <div class="container">
-        <span class="kicker">02 TRIGGERS</span>
-        <h2 class="section-title">Keep Gemini as your assistant or replace it.</h2>
+        <h2 class="section-title">Three ways to trigger it.</h2>
         <p class="section-sub">
-          Use whichever trigger fits your workflow. Every path runs on demand with zero background polling.
+          Keep Gemini as your default assistant or replace it. TextLens only runs when you trigger it.
         </p>
 
-        <div class="grid-3">
-          <div class="card">
-            <div class="card-head">
-              <span class="card-index">TRIGGER 01</span>
+        <div class="editorial-list">
+          <div class="editorial-row">
+            <div class="editorial-label">Quick Settings Tile</div>
+            <div class="editorial-desc">
+              Keep Gemini on your power button. Swipe down Quick Settings and tap <strong>TextLens</strong> to collapse the shade and capture the visible screen.
             </div>
-            <h3 class="card-title">Quick Settings Tile</h3>
-            <p class="card-body">
-              Keep Gemini on your power/corner gesture. Swipe down Quick Settings and tap <strong>TextLens</strong> to collapse the shade and capture the visible screen (silent with optional ADB permission).
-            </p>
-            <span class="tag">Keep Gemini Default</span>
           </div>
-
-          <div class="card">
-            <div class="card-head">
-              <span class="card-index">TRIGGER 02</span>
+          <div class="editorial-row">
+            <div class="editorial-label">Home Screen Widgets</div>
+            <div class="editorial-desc">
+              Pin the <strong>2x1</strong> or <strong>1x1</strong> monochrome widget to pick an app or switch to a recent screen before capturing.
             </div>
-            <h3 class="card-title">Home Screen Widget</h3>
-            <p class="card-body">
-              Pin the minimal monochrome <strong>2x1</strong> or <strong>1x1</strong> TextLens widget to your home screen. On Android 14+, tapping it opens the system app picker so you can choose the exact app to capture.
-            </p>
-            <span class="tag">2x1 &amp; 1x1 App Picker</span>
           </div>
-
-          <div class="card">
-            <div class="card-head">
-              <span class="card-index">TRIGGER 03</span>
+          <div class="editorial-row">
+            <div class="editorial-label">Default Assistant &amp; Share</div>
+            <div class="editorial-desc">
+              Set TextLens as your Default Digital Assistant for 1-gesture capture, or tap <strong>Share -&gt; TextLens</strong> from any screenshot.
             </div>
-            <h3 class="card-title">Default Assistant &amp; Share</h3>
-            <p class="card-body">
-              Set TextLens as your Default Digital Assistant for instant 1-gesture capture, or tap <strong>Share → TextLens</strong> from any Android screenshot preview bar.
-            </p>
-            <span class="tag">1-Gesture / Share</span>
           </div>
         </div>
       </div>
@@ -400,8 +384,7 @@
     <!-- Comparison -->
     <section class="section" id="compare">
       <div class="container">
-        <span class="kicker">03 COMPARISON</span>
-        <h2 class="section-title">How TextLens compares.</h2>
+        <h2 class="section-title">Comparison.</h2>
 
         <div class="table-wrap">
           <table>
@@ -453,17 +436,13 @@
     <!-- Guides & Help -->
     <section class="section" id="guides">
       <div class="container">
-        <span class="kicker">04 GUIDES &amp; HELP</span>
-        <h2 class="section-title">Setup in under a minute.</h2>
+        <h2 class="section-title">Setup &amp; guides.</h2>
         <p class="section-sub">
-          Everything you need to configure triggers, enable 1-tap silent Quick Tile capture, and troubleshoot OEM restrictions.
+          Everything you need to configure triggers, enable silent Quick Tile capture, and fix OEM restrictions.
         </p>
 
         <div class="grid-2">
           <div class="card">
-            <div class="card-head">
-              <span class="card-index">GUIDE 01</span>
-            </div>
             <h3 class="card-title">Quick Start Checklist</h3>
             <ol class="guide-steps">
               <li>Download and install the signed <strong>TextLens APK</strong> below.</li>
@@ -473,10 +452,7 @@
           </div>
 
           <div class="card">
-            <div class="card-head">
-              <span class="card-index">GUIDE 02 · OPTIONAL (NO ROOT)</span>
-            </div>
-            <h3 class="card-title">Instant Quick Tile Capture via ADB</h3>
+            <h3 class="card-title">Instant Quick Tile Capture via ADB (Optional)</h3>
             <p class="card-body">
               By default, Android shows a "Start recording or casting" prompt for screen capture. Run this command once from your computer with USB debugging enabled to make Quick Tile capture instant and silent:
             </p>
@@ -490,9 +466,6 @@
           </div>
 
           <div class="card">
-            <div class="card-head">
-              <span class="card-index">GUIDE 03</span>
-            </div>
             <h3 class="card-title">Selection Modes &amp; Smart Actions</h3>
             <ol class="guide-steps">
               <li>Tap the granularity pill (<strong>PARA</strong>, <strong>LINE</strong>, or <strong>WORD</strong>) in the bottom sheet to switch selection size. Your last mode is saved.</li>
@@ -502,9 +475,6 @@
           </div>
 
           <div class="card">
-            <div class="card-head">
-              <span class="card-index">GUIDE 04</span>
-            </div>
             <h3 class="card-title">OEM Reliability &amp; Bug Reports</h3>
             <ol class="guide-steps">
               <li><strong>Samsung (One UI):</strong> Settings -> Apps -> TextLens -> Battery -> <strong>Unrestricted</strong>.</li>
@@ -519,7 +489,6 @@
     <!-- FAQ (AEO / GEO) -->
     <section class="section" id="faq">
       <div class="container">
-        <span class="kicker">05 FAQ</span>
         <h2 class="section-title">Common questions.</h2>
 
         <div class="faq-list">
@@ -609,7 +578,6 @@
     <!-- Downloads & OEM Tips -->
     <section class="section" id="download">
       <div class="container">
-        <span class="kicker">06 DOWNLOAD</span>
         <h2 class="section-title">Get the signed APK.</h2>
         <p class="section-sub">
           Standalone, R8-minified, signed Android APK (Android 8.0+ / arm64-v8a &amp; armeabi-v7a).
