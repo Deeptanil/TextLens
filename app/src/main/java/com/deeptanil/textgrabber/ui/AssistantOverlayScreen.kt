@@ -221,16 +221,16 @@ fun AssistantOverlayScreen(
                         }
                         onToggleBlock(id)
                     },
-                    onSelectBlocks = { ids ->
+                    onSelectBlocks = { newIds, newlyAddedCount ->
                         val now = System.currentTimeMillis()
                         if (state.hapticFeedbackEnabled &&
-                            ids.any { it !in currentSelectedIds } &&
-                            now - lastDragHapticMs >= 120L
+                            newlyAddedCount > 0 &&
+                            now - lastDragHapticMs >= 90L
                         ) {
                             lastDragHapticMs = now
                             performSelectionHaptic(context)
                         }
-                        onSelectBlocks(ids)
+                        onSelectBlocks(newIds)
                     },
                     onSelectQrCode = { qr ->
                         if (state.hapticFeedbackEnabled) {
@@ -807,12 +807,15 @@ private fun TextSelectionCanvas(
     selectTextMode: Boolean,
     showTextBoxes: Boolean,
     onToggleBlock: (Int) -> Unit,
-    onSelectBlocks: (Set<Int>) -> Unit,
+    onSelectBlocks: (Set<Int>, Int) -> Unit,
     onSelectQrCode: (DetectedQrCode) -> Unit,
     onTapEmpty: () -> Unit
 ) {
+    val currentSelectedIds by rememberUpdatedState(selectedIds)
     var dragStart by remember { mutableStateOf<Offset?>(null) }
     var dragCurrent by remember { mutableStateOf<Offset?>(null) }
+    var preDragSelectedIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var lastDragHits by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
     Canvas(
         modifier = Modifier
@@ -856,6 +859,8 @@ private fun TextSelectionCanvas(
                     onDragStart = { start ->
                         dragStart = start
                         dragCurrent = start
+                        preDragSelectedIds = currentSelectedIds
+                        lastDragHits = emptySet()
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
@@ -882,17 +887,23 @@ private fun TextSelectionCanvas(
                             block.bounds.toComposeRect(scaleX, scaleY).overlaps(dragRect)
                         }.map { it.id }.toSet()
 
-                        if (hits.isNotEmpty()) {
-                            onSelectBlocks(hits)
+                        if (hits != lastDragHits) {
+                            val newlySelectedCount = hits.count { it !in lastDragHits && it !in preDragSelectedIds }
+                            lastDragHits = hits
+                            onSelectBlocks(preDragSelectedIds + hits, newlySelectedCount)
                         }
                     },
                     onDragEnd = {
                         dragStart = null
                         dragCurrent = null
+                        preDragSelectedIds = emptySet()
+                        lastDragHits = emptySet()
                     },
                     onDragCancel = {
                         dragStart = null
                         dragCurrent = null
+                        preDragSelectedIds = emptySet()
+                        lastDragHits = emptySet()
                     }
                 )
             }

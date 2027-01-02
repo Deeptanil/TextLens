@@ -102,11 +102,7 @@ class TextOverlayActivity : ComponentActivity() {
                         }
                     },
                     onSelectBlocks = { ids ->
-                        if (ids.isNotEmpty()) {
-                            uiState.update { current ->
-                                current.copy(selectedIds = current.selectedIds + ids)
-                            }
-                        }
+                        uiState.update { it.copy(selectedIds = ids) }
                     },
                     onClearSelection = {
                         uiState.update { it.copy(selectedIds = emptySet(), selectedQrCode = null) }
