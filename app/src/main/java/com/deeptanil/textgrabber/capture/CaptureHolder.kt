@@ -12,13 +12,26 @@ object CaptureHolder {
     var sourceMediaUri: Uri? = null
         private set
 
+    @Volatile
+    private var consecutiveFailures: Int = 0
+
     fun set(captured: Bitmap, mediaUri: Uri? = null) {
         bitmap = captured
         sourceMediaUri = mediaUri
+        consecutiveFailures = 0
     }
 
     fun clear() {
         bitmap = null
         sourceMediaUri = null
+    }
+
+    fun recordFailure(): Int {
+        consecutiveFailures += 1
+        return consecutiveFailures
+    }
+
+    fun resetFailures() {
+        consecutiveFailures = 0
     }
 }

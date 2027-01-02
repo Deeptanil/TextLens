@@ -469,7 +469,15 @@ private fun MainDashboardScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            context.startActivity(Intent(context, ScreenCaptureActivity::class.java))
+                            context.startActivity(
+                                Intent(context, ScreenCaptureActivity::class.java).apply {
+                                    putExtra(ScreenCaptureActivity.EXTRA_FORCE_CAPTURE, true)
+                                    putExtra(
+                                        ScreenCaptureActivity.EXTRA_CAPTURE_TARGET,
+                                        ScreenCaptureActivity.TARGET_PICK_APP
+                                    )
+                                }
+                            )
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -531,7 +539,15 @@ private fun MainDashboardScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            context.startActivity(Intent(context, ScreenCaptureActivity::class.java))
+                            context.startActivity(
+                                Intent(context, ScreenCaptureActivity::class.java).apply {
+                                    putExtra(ScreenCaptureActivity.EXTRA_FORCE_CAPTURE, true)
+                                    putExtra(
+                                        ScreenCaptureActivity.EXTRA_CAPTURE_TARGET,
+                                        ScreenCaptureActivity.TARGET_PICK_APP
+                                    )
+                                }
+                            )
                         },
                         modifier = Modifier
                             .weight(1f)

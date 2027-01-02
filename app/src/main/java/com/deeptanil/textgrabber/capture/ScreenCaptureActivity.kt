@@ -29,6 +29,7 @@ class ScreenCaptureActivity : ComponentActivity() {
     ) { result ->
         val data = result.data
         if (result.resultCode == Activity.RESULT_OK && data != null) {
+            CaptureHolder.resetFailures()
             val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
                 putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
@@ -97,16 +98,7 @@ class ScreenCaptureActivity : ComponentActivity() {
 
             // 2. Otherwise fall back to MediaStore gallery screenshots
             if (!ScreenshotGrabber.hasMediaPermission(this@ScreenCaptureActivity)) {
-                Toast.makeText(
-                    this@ScreenCaptureActivity,
-                    "Allow Photos/Media access in TextLens or copy a screenshot first.",
-                    Toast.LENGTH_LONG
-                ).show()
-                startActivity(
-                    Intent(this@ScreenCaptureActivity, MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-                finish()
+                handleFailure("Allow Photos/Media access in TextLens or copy a screenshot first.")
                 return@launch
             }
 
@@ -121,14 +113,22 @@ class ScreenCaptureActivity : ComponentActivity() {
                 )
                 finish()
             } else {
-                Toast.makeText(
-                    this@ScreenCaptureActivity,
-                    "No screenshot found in clipboard or gallery.",
-                    Toast.LENGTH_LONG
-                ).show()
-                finish()
+                handleFailure("No screenshot found in clipboard or gallery.")
             }
         }
+    }
+
+    private fun handleFailure(message: String) {
+        val failures = CaptureHolder.recordFailure()
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        if (failures >= 2) {
+            CaptureHolder.resetFailures()
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        finish()
     }
 
     companion object {

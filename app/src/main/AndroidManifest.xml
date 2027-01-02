@@ -102,6 +102,7 @@
             android:name=".capture.ScreenCaptureActivity"
             android:excludeFromRecents="true"
             android:exported="false"
+            android:taskAffinity=""
             android:theme="@style/Theme.TextGrabber.Translucent" />
 
         <activity
@@ -109,6 +110,7 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="Grab text with TextLens"
+            android:taskAffinity=""
             android:theme="@style/Theme.TextGrabber.Translucent">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
