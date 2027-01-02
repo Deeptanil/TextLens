@@ -2,6 +2,10 @@ package com.deeptanil.textgrabber.assistant
 
 import android.app.assist.AssistStructure
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.graphics.Rect
 import android.os.LocaleList
 import android.view.View
@@ -50,7 +54,7 @@ data class ExtractedTextBlock(
 
 object TextExtractor {
 
-    private const val MAX_OCR_DIMENSION = 1440
+    private const val MAX_OCR_DIMENSION = 2160
 
     private val latinRecognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -90,8 +94,11 @@ object TextExtractor {
         if (locale == null) return OcrScript.LATIN
         val lang = locale.language.lowercase(Locale.ROOT)
         val script = locale.script.lowercase(Locale.ROOT)
+        val country = locale.country.uppercase(Locale.ROOT)
         return when {
-            lang in setOf("hi", "mr", "ne", "sa", "kok", "mai", "bho") || script == "deva" ->
+            lang in setOf("hi", "mr", "ne", "sa", "kok", "mai", "bho") ||
+                script == "deva" ||
+                country == "IN" ->
                 OcrScript.DEVANAGARI
             lang == "zh" || script in setOf("hans", "hant") ->
                 OcrScript.CHINESE
@@ -192,9 +199,16 @@ object TextExtractor {
             bitmap
         }
 
+        val ocrBitmap = enhanceContrastForOcr(scaledBitmap)
+
         return try {
-            val image = InputImage.fromBitmap(scaledBitmap, 0)
-            val visionText = recognizerFor(ocrScript).process(image).await()
+            val image = InputImage.fromBitmap(ocrBitmap, 0)
+            val visionText = runCatching {
+                recognizerFor(ocrScript).process(image).await()
+            }.getOrElse {
+                // Fallback to bundled Latin recognizer if Play Services script model isn't ready yet
+                latinRecognizer.process(image).await()
+            }
             val invScale = 1f / scale
             val blocks = mutableListOf<ExtractedTextBlock>()
             var nextId = 10_000
@@ -249,10 +263,35 @@ object TextExtractor {
             }
             blocks
         } finally {
+            if (ocrBitmap !== scaledBitmap && ocrBitmap !== bitmap && !ocrBitmap.isRecycled) {
+                ocrBitmap.recycle()
+            }
             if (scaledBitmap !== bitmap && !scaledBitmap.isRecycled) {
                 scaledBitmap.recycle()
             }
         }
+    }
+
+    private fun enhanceContrastForOcr(source: Bitmap): Bitmap {
+        return runCatching {
+            val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val contrast = 1.22f
+            val translate = (-0.5f * contrast + 0.5f) * 255f
+            val cm = ColorMatrix(
+                floatArrayOf(
+                    contrast, 0f, 0f, 0f, translate,
+                    0f, contrast, 0f, 0f, translate,
+                    0f, 0f, contrast, 0f, translate,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                colorFilter = ColorMatrixColorFilter(cm)
+            }
+            canvas.drawBitmap(source, 0f, 0f, paint)
+            out
+        }.getOrDefault(source)
     }
 
     suspend fun extractQrCodes(bitmap: Bitmap): List<DetectedQrCode> {
