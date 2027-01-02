@@ -2,6 +2,7 @@ package com.deeptanil.textgrabber.capture
 
 import android.app.Activity
 import android.app.AppOpsManager
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionConfig
@@ -9,6 +10,7 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,15 +40,18 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +61,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.deeptanil.textgrabber.data.ThemePreference
 import com.deeptanil.textgrabber.data.UserPreferencesRepository
@@ -70,7 +78,8 @@ import kotlinx.coroutines.withContext
 
 private data class LaunchableApp(
     val label: String,
-    val packageName: String
+    val packageName: String,
+    val lastTimeUsedMs: Long = 0L
 )
 
 class ScreenCaptureActivity : ComponentActivity() {
@@ -95,28 +104,50 @@ class ScreenCaptureActivity : ComponentActivity() {
         val captureTarget = intent.getStringExtra(EXTRA_CAPTURE_TARGET) ?: TARGET_FULL_SCREEN
         val instantGranted = hasInstantCapturePermission()
 
-        // Quick Settings Tile (TARGET_FULL_SCREEN) or Android 14+ without ADB PROJECT_MEDIA:
-        // launch system MediaProjection directly (shows system app picker when not instant-granted).
         if (captureTarget == TARGET_FULL_SCREEN || (!instantGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)) {
             launchMediaProjection(captureTarget)
             return
         }
 
-        // When ADB PROJECT_MEDIA is granted (or Android < 14), Android skips/lacks the app picker,
-        // so show a clean target app picker + 3s manual-switch option for Capture Now & Widgets.
         val prefsRepo = UserPreferencesRepository(applicationContext)
         setContent {
             var themePref by remember { mutableStateOf(ThemePreference.SYSTEM) }
             var apps by remember { mutableStateOf<List<LaunchableApp>>(emptyList()) }
+            var usageAccessGranted by remember { mutableStateOf(hasUsageStatsPermission()) }
+            val scope = rememberCoroutineScope()
+
+            val reloadApps: () -> Unit = {
+                usageAccessGranted = hasUsageStatsPermission()
+                scope.launch {
+                    apps = withContext(Dispatchers.IO) { queryLaunchableApps(usageAccessGranted) }
+                }
+            }
 
             LaunchedEffect(Unit) {
                 themePref = prefsRepo.getSettings().themePreference
-                apps = withContext(Dispatchers.IO) { queryLaunchableApps() }
+                reloadApps()
+            }
+
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        reloadApps()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
 
             TextGrabberTheme(darkTheme = resolveDarkTheme(themePref)) {
                 PickTargetAppSheet(
                     apps = apps,
+                    usageAccessGranted = usageAccessGranted,
+                    onOpenUsageAccess = {
+                        runCatching {
+                            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                        }
+                    },
                     onPickApp = { app -> launchAppAndCapture(app.packageName) },
                     onSwitchManually = { switchManuallyAndCapture() },
                     onDismiss = { finish() }
@@ -156,26 +187,51 @@ class ScreenCaptureActivity : ComponentActivity() {
     private fun switchManuallyAndCapture() {
         moveTaskToBack(true)
         lifecycleScope.launch {
-            delay(3000L)
+            delay(5000L)
             launchMediaProjection(TARGET_FULL_SCREEN)
         }
     }
 
     private fun hasInstantCapturePermission(): Boolean {
+        return checkAppOp("android:project_media")
+    }
+
+    private fun hasUsageStatsPermission(): Boolean {
+        return checkAppOp(AppOpsManager.OPSTR_GET_USAGE_STATS)
+    }
+
+    private fun checkAppOp(op: String): Boolean {
         return runCatching {
             val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
             val uid = Process.myUid()
             val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                appOps.unsafeCheckOpNoThrow("android:project_media", uid, packageName)
+                appOps.unsafeCheckOpNoThrow(op, uid, packageName)
             } else {
                 @Suppress("DEPRECATION")
-                appOps.checkOpNoThrow("android:project_media", uid, packageName)
+                appOps.checkOpNoThrow(op, uid, packageName)
             }
             mode == AppOpsManager.MODE_ALLOWED
         }.getOrDefault(false)
     }
 
-    private fun queryLaunchableApps(): List<LaunchableApp> {
+    private fun queryLaunchableApps(useRecentOrder: Boolean): List<LaunchableApp> {
+        val lastUsedByPkg = if (useRecentOrder) {
+            runCatching {
+                val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+                val now = System.currentTimeMillis()
+                val stats = usm.queryUsageStats(
+                    UsageStatsManager.INTERVAL_DAILY,
+                    now - 24L * 60L * 60L * 1000L,
+                    now
+                )
+                stats
+                    .groupBy { it.packageName }
+                    .mapValues { (_, list) -> list.maxOfOrNull { it.lastTimeUsed } ?: 0L }
+            }.getOrDefault(emptyMap())
+        } else {
+            emptyMap()
+        }
+
         val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             packageManager.queryIntentActivities(
@@ -192,10 +248,17 @@ class ScreenCaptureActivity : ComponentActivity() {
                 if (pkg == packageName) return@mapNotNull null
                 val label = info.loadLabel(packageManager)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
                     ?: pkg
-                LaunchableApp(label = label, packageName = pkg)
+                LaunchableApp(
+                    label = label,
+                    packageName = pkg,
+                    lastTimeUsedMs = lastUsedByPkg[pkg] ?: 0L
+                )
             }
             .distinctBy { it.packageName }
-            .sortedBy { it.label.lowercase() }
+            .sortedWith(
+                compareByDescending<LaunchableApp> { it.lastTimeUsedMs }
+                    .thenBy { it.label.lowercase() }
+            )
     }
 
     companion object {
@@ -209,6 +272,8 @@ class ScreenCaptureActivity : ComponentActivity() {
 @Composable
 private fun PickTargetAppSheet(
     apps: List<LaunchableApp>,
+    usageAccessGranted: Boolean,
+    onOpenUsageAccess: () -> Unit,
     onPickApp: (LaunchableApp) -> Unit,
     onSwitchManually: () -> Unit,
     onDismiss: () -> Unit
@@ -258,7 +323,7 @@ private fun PickTargetAppSheet(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Choose an app or switch manually",
+                            text = if (usageAccessGranted) "Recent apps first" else "Choose an app or switch manually",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = mono.fg
                         )
@@ -288,12 +353,34 @@ private fun PickTargetAppSheet(
                         .height(42.dp)
                 ) {
                     Text(
-                        text = "CAPTURE IN 3S (SWITCH TO RECENT APP)",
+                        text = "CAPTURE IN 5S (SWITCH TO RECENT APP)",
                         style = MaterialTheme.typography.labelSmall.copy(
                             letterSpacing = 0.8.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     )
+                }
+
+                if (!usageAccessGranted) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onOpenUsageAccess,
+                        shape = sharp,
+                        border = BorderStroke(1.dp, mono.border),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(34.dp)
+                    ) {
+                        Text(
+                            text = "SORT BY RECENT APPS (USAGE ACCESS)",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 0.7.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = mono.muted
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -338,6 +425,17 @@ private fun PickTargetAppSheet(
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
+                            if (app.lastTimeUsedMs > 0L) {
+                                Text(
+                                    text = "RECENT",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        letterSpacing = 0.6.sp
+                                    ),
+                                    color = mono.muted
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
                             Icon(
                                 imageVector = AppIcons.ArrowRight,
                                 contentDescription = null,
