@@ -122,11 +122,13 @@ class ScreenCaptureActivity : ComponentActivity() {
 
             val msg = when {
                 !ScreenshotGrabber.hasMediaPermission(this@ScreenCaptureActivity) ->
-                    "Allow Photos access or copy a recent screenshot first."
+                    "Allow Photos access or copy a recent screenshot (<30s)."
                 ScreenshotGrabber.hasLimitedMediaPermission(this@ScreenCaptureActivity) ->
                     "Photos access is limited. Set Photos to Allow All in Settings."
                 else ->
-                    "No recent screenshot (<30s) found in gallery or clipboard."
+                    ScreenshotGrabber.lastDiagnostic.ifBlank {
+                        "No recent screenshot (<30s) found in gallery or clipboard."
+                    }
             }
             handleFailure(msg)
         }

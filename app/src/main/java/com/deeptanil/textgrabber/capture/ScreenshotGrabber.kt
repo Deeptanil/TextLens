@@ -2,6 +2,7 @@ package com.deeptanil.textgrabber.capture
 
 import android.Manifest
 import android.content.ClipboardManager
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
@@ -9,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
@@ -23,6 +25,10 @@ object ScreenshotGrabber {
 
     private const val MAX_AGE_SEC = 30L
     private const val MAX_AGE_MS = 30_000L
+
+    @Volatile
+    var lastDiagnostic: String = ""
+        private set
 
     fun requiredPermission(): String =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -63,8 +69,12 @@ object ScreenshotGrabber {
         val desc = clip.description
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && desc != null) {
             val ts = desc.timestamp
-            if (ts > 0L && System.currentTimeMillis() - ts > MAX_AGE_MS) {
-                return null
+            if (ts > 0L) {
+                val ageMs = System.currentTimeMillis() - ts
+                if (ageMs > MAX_AGE_MS) {
+                    lastDiagnostic = "Clipboard image is ${ageMs / 1000L}s old (>30s)"
+                    return null
+                }
             }
         }
 
@@ -77,7 +87,10 @@ object ScreenshotGrabber {
     }
 
     fun grabLatestScreenshot(context: Context): GrabbedScreenshot? {
-        if (!hasMediaPermission(context)) return null
+        if (!hasMediaPermission(context)) {
+            lastDiagnostic = "Media permission not granted"
+            return null
+        }
 
         val pathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Images.Media.RELATIVE_PATH
@@ -101,34 +114,59 @@ object ScreenshotGrabber {
 
         val nowSec = System.currentTimeMillis() / 1000L
         var recentFallbackUri: Uri? = null
+        var newestAgeSeen: Long? = null
+        var rowCount = 0
 
-        // Query newest inserted rows by _ID DESC (avoids OEM SQL LIKE / timestamp quirks)
         runCatching {
-            context.contentResolver.query(
-                collection,
-                projection,
-                null,
-                null,
-                "${MediaStore.Images.Media._ID} DESC"
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndex(MediaStore.Images.Media._ID)
-                val modCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_MODIFIED)
-                val addCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_ADDED)
-                val nameCol = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
-                val pathCol = cursor.getColumnIndex(pathColumn)
+            val cursor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val args = Bundle().apply {
+                    putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+                    putStringArray(
+                        ContentResolver.QUERY_ARG_SORT_COLUMNS,
+                        arrayOf(MediaStore.Images.Media._ID)
+                    )
+                    putInt(
+                        ContentResolver.QUERY_ARG_SORT_DIRECTION,
+                        ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
+                    )
+                }
+                context.contentResolver.query(collection, projection, args, null)
+            } else {
+                context.contentResolver.query(
+                    collection,
+                    projection,
+                    null,
+                    null,
+                    "${MediaStore.Images.Media._ID} DESC"
+                )
+            }
+
+            cursor?.use { c ->
+                val idCol = c.getColumnIndex(MediaStore.Images.Media._ID)
+                val modCol = c.getColumnIndex(MediaStore.Images.Media.DATE_MODIFIED)
+                val addCol = c.getColumnIndex(MediaStore.Images.Media.DATE_ADDED)
+                val nameCol = c.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
+                val pathCol = c.getColumnIndex(pathColumn)
                 if (idCol < 0) return@use
 
-                var inspected = 0
-                while (cursor.moveToNext() && inspected < 15) {
-                    inspected++
-                    val mod = normalizeSeconds(if (modCol >= 0) cursor.getLong(modCol) else 0L)
-                    val add = normalizeSeconds(if (addCol >= 0) cursor.getLong(addCol) else 0L)
+                while (c.moveToNext() && rowCount < 15) {
+                    rowCount++
+                    val mod = normalizeSeconds(if (modCol >= 0) c.getLong(modCol) else 0L)
+                    val add = normalizeSeconds(if (addCol >= 0) c.getLong(addCol) else 0L)
                     val ts = maxOf(mod, add)
-                    if (ts <= 0L || nowSec - ts > MAX_AGE_SEC) continue
+                    if (ts > 0L) {
+                        val age = nowSec - ts
+                        if (newestAgeSeen == null || age < newestAgeSeen!!) {
+                            newestAgeSeen = age
+                        }
+                        if (age > MAX_AGE_SEC) continue
+                    } else {
+                        continue
+                    }
 
-                    val uri = ContentUris.withAppendedId(collection, cursor.getLong(idCol))
-                    val name = if (nameCol >= 0) cursor.getString(nameCol) ?: "" else ""
-                    val path = if (pathCol >= 0) cursor.getString(pathCol) ?: "" else ""
+                    val uri = ContentUris.withAppendedId(collection, c.getLong(idCol))
+                    val name = if (nameCol >= 0) c.getString(nameCol) ?: "" else ""
+                    val path = if (pathCol >= 0) c.getString(pathCol) ?: "" else ""
                     val isScreenshot = path.contains("screenshot", ignoreCase = true) ||
                         name.contains("screenshot", ignoreCase = true)
 
@@ -140,6 +178,8 @@ object ScreenshotGrabber {
                     }
                 }
             }
+        }.onFailure { err ->
+            lastDiagnostic = "Gallery query error: ${err.javaClass.simpleName}"
         }
 
         if (recentFallbackUri != null) {
@@ -147,8 +187,15 @@ object ScreenshotGrabber {
             if (bmp != null) return GrabbedScreenshot(bmp, recentFallbackUri)
         }
 
-        // Direct filesystem fallback for common screenshot folders
-        return grabFromScreenshotFolders()
+        val fromDisk = grabFromScreenshotFolders()
+        if (fromDisk != null) return fromDisk
+
+        lastDiagnostic = when {
+            rowCount == 0 -> "Gallery returned 0 images (check Photos permission)"
+            newestAgeSeen != null -> "Newest gallery image is ${newestAgeSeen}s old (>30s)"
+            else -> "No screenshot (<30s) in gallery"
+        }
+        return null
     }
 
     private fun normalizeSeconds(raw: Long): Long =
